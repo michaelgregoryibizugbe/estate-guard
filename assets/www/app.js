@@ -92,7 +92,7 @@ function idbClear() {
 var STATE_KEY = 'eg_state_v1';
 var ESTATE = { lat: 1.33430, lng: 103.88750, name: 'Greenview Estate' };
 
-var CHECKPOINTS = [
+var DEFAULT_CHECKPOINTS = [
   { id: 'ESTATE-CP1', name: 'Main Gate',       lat: 1.33510, lng: 103.88690 },
   { id: 'ESTATE-CP2', name: 'Guard House',     lat: 1.33460, lng: 103.88740 },
   { id: 'ESTATE-CP3', name: 'Block A Lift Lobby', lat: 1.33400, lng: 103.88810 },
@@ -101,8 +101,9 @@ var CHECKPOINTS = [
   { id: 'ESTATE-CP6', name: 'Rear Service Gate', lat: 1.33500, lng: 103.88830 }
 ];
 
+function CPS() { return state.checkpoints; }
+
 function seedState() {
-  var now = Date.now();
   return {
     users: [
       { id: 'u-admin', name: 'Admin', email: 'admin@estate.demo', role: 'admin', bioEnabled: true, active: true },
@@ -111,9 +112,14 @@ function seedState() {
       { id: 'u-wei', name: 'Wei Ming', email: 'wei@estate.demo', role: 'resident', bioEnabled: false, active: true }
     ],
     session: null,
+    checkpoints: JSON.parse(JSON.stringify(DEFAULT_CHECKPOINTS)),
     scans: [],
     alarms: [],
     messages: [],
+    areaAlerts: [],
+    alertsSeen: {},
+    dutyStatus: {},
+    dutyLog: [],
     cloudSyncedAt: null,
     registeredBio: []
   };
@@ -125,9 +131,14 @@ function loadState() {
     state = raw ? JSON.parse(raw) : null;
   } catch (e) { state = null; }
   if (!state || !state.users) state = seedState();
-  ['scans', 'alarms', 'messages', 'users'].forEach(function (k) {
+  ['scans', 'alarms', 'messages', 'users', 'areaAlerts', 'dutyLog'].forEach(function (k) {
     if (!Array.isArray(state[k])) state[k] = [];
   });
+  if (!Array.isArray(state.checkpoints) || !state.checkpoints.length) {
+    state.checkpoints = JSON.parse(JSON.stringify(DEFAULT_CHECKPOINTS));
+  }
+  if (!state.dutyStatus || typeof state.dutyStatus !== 'object') state.dutyStatus = {};
+  if (!state.alertsSeen || typeof state.alertsSeen !== 'object') state.alertsSeen = {};
 }
 function save() {
   try {
@@ -281,9 +292,45 @@ function enterApp() {
   startGeo();
   switchTab('dash');
   refreshShift();
+  refreshDutyChip();
+  updateAlertBadge();
   checkAlarms();
   setInterval(refreshShift, 60000);
   setInterval(checkAlarms, 5000);
+  setInterval(updateAlertBadge, 15000);
+}
+
+function refreshDutyChip() {
+  var u = currentUser();
+  var chip = $('dutyChip');
+  if (!chip) return;
+  if (u && u.role === 'guard') {
+    chip.classList.remove('hidden');
+    if (isOnDuty(u.email)) {
+      chip.textContent = '🟢 On duty';
+      chip.className = 'duty-chip';
+    } else {
+      chip.textContent = '⚪ Off duty';
+      chip.className = 'duty-chip off';
+    }
+  } else {
+    chip.classList.add('hidden');
+  }
+}
+
+function updateAlertBadge() {
+  var u = currentUser();
+  var badge = $('alertBadge');
+  if (!badge) return;
+  if (!u) { badge.classList.add('hidden'); return; }
+  var seen = state.alertsSeen[u.email] || [];
+  var unread = state.areaAlerts.filter(function (a) { return seen.indexOf(a.id) < 0; }).length;
+  if (unread > 0) {
+    badge.textContent = unread > 9 ? '9+' : String(unread);
+    badge.classList.remove('hidden');
+  } else {
+    badge.classList.add('hidden');
+  }
 }
 
 function refreshShift() {
@@ -298,6 +345,7 @@ var TABS = {
   patrol: { view: 'viewPatrol', title: 'Patrol' },
   history: { view: 'viewHistory', title: 'History' },
   chat: { view: 'viewChat', title: 'Community' },
+  alerts: { view: 'viewAlerts', title: 'Area Alerts' },
   settings: { view: 'viewSettings', title: 'Settings' }
 };
 
@@ -323,6 +371,7 @@ function switchTab(tab) {
   if (tab === 'patrol') renderPatrol();
   if (tab === 'history') { renderHistory(); scheduleMapFix(); }
   if (tab === 'chat') renderChat();
+  if (tab === 'alerts') { renderAlerts(); markAlertsSeen(); updateAlertBadge(); }
   if (tab === 'settings') renderSettings();
 }
 
@@ -454,6 +503,46 @@ function renderDash() {
     go.addEventListener('click', function () { switchTab('patrol'); });
     card.appendChild(go);
     c.appendChild(card);
+
+    if (u.role === 'guard') {
+      var duty = el('div', 'card');
+      duty.appendChild(el('h3', null, 'Duty status'));
+      var on = isOnDuty(u.email);
+      var kv = el('div', 'kv');
+      kv.appendChild(el('span', 'k', 'Currently'));
+      kv.appendChild(el('span', null, on ? '🟢 On duty' : '⚪ Off duty'));
+      duty.appendChild(kv);
+      var last = null;
+      for (var i = state.dutyLog.length - 1; i >= 0; i--) {
+        if (state.dutyLog[i].email === u.email) { last = state.dutyLog[i]; break; }
+      }
+      if (last) {
+        var kv2 = el('div', 'kv');
+        kv2.appendChild(el('span', 'k', last.action === 'on' ? 'Clocked in' : 'Clocked out'));
+        kv2.appendChild(el('span', null, fmtDT(last.ts)));
+        duty.appendChild(kv2);
+      }
+      var clk = el('button', on ? 'btn danger' : 'btn primary',
+        on ? '⏱ Clock out' : '⏱ Clock in (or scan your ID card)');
+      clk.addEventListener('click', function () { toggleDuty(u.email); });
+      duty.appendChild(clk);
+      c.appendChild(duty);
+
+      var myIds = {};
+      todayScansFor(u.email).forEach(function (s) { myIds[s.cpId] = true; });
+      var missed = CPS().filter(function (cp) { return cp.active !== false && !myIds[cp.id]; });
+      if (missed.length) {
+      var mCard = el('div', 'card');
+      mCard.appendChild(el('h3', null, '⚠️ Not yet checked in today'));
+        missed.forEach(function (cp) {
+          var row = el('div', 'missed-item');
+          row.appendChild(el('span', null, '🔴'));
+          row.appendChild(el('span', null, cp.name + ' · ' + cp.id));
+          mCard.appendChild(row);
+        });
+        c.appendChild(mCard);
+      }
+    }
   }
 
   var feed = el('div', 'card');
@@ -561,11 +650,21 @@ var scanStream = null;
 var scanTick = null;
 
 function cpById(code) {
-  for (var i = 0; i < CHECKPOINTS.length; i++) {
-    if (CHECKPOINTS[i].id === code) return CHECKPOINTS[i];
+  var list = CPS();
+  for (var i = 0; i < list.length; i++) {
+    if (list[i].id === code && list[i].active !== false) return list[i];
   }
   return null;
 }
+function nextCpId() {
+  var max = 0;
+  CPS().forEach(function (cp) {
+    var m = /^ESTATE-CP(\d+)$/.exec(cp.id);
+    if (m) max = Math.max(max, parseInt(m[1], 10));
+  });
+  return 'ESTATE-CP' + (max + 1);
+}
+function isOnDuty(email) { return !!state.dutyStatus[email]; }
 
 $('btnScanStart').addEventListener('click', function () {
   if (scanning) { stopScan(); return; }
@@ -587,7 +686,7 @@ function startScan() {
       if (p && p.catch) p.catch(function () {});
       scanning = true;
       $('btnScanStart').textContent = '⏹ Stop camera';
-      $('scanHint').textContent = 'Aim at a checkpoint QR code…';
+      $('scanHint').textContent = 'Aim at a checkpoint QR or guard ID card…';
       loopScan();
     })
     .catch(function (err) {
@@ -623,9 +722,19 @@ function loopScan() {
     var img = ctx.getImageData(0, 0, w, h);
     var code = window.jsQR(img.data, w, h, { inversionAttempts: 'dontInvert' });
     if (code && code.data) {
-      var cp = cpById(code.data.trim());
+      var payload = code.data.trim();
+      if (payload.indexOf('ESTATE-ID:') === 0) {
+        handleIdScan(payload.slice('ESTATE-ID:'.length));
+        stopScan();
+        return;
+      }
+      var cp = cpById(payload);
       if (cp) { doScan(cp, v); stopScan(); return; }
-      toast('Unknown QR code: ' + code.data.slice(0, 24), true);
+      if (payload.indexOf('ESTATE-CP') === 0) {
+        toast('This checkpoint QR is not registered — ask the admin to generate it', true);
+      } else {
+        toast('Unknown QR code: ' + payload.slice(0, 24), true);
+      }
     }
   }
   scanTick = requestAnimationFrame(loopScan);
@@ -636,10 +745,10 @@ $('btnScanSim').addEventListener('click', function () {
   var doneIds = {};
   todayScansFor(u.email).forEach(function (s) { doneIds[s.cpId] = true; });
   var next = null;
-  for (var i = 0; i < CHECKPOINTS.length; i++) {
-    if (!doneIds[CHECKPOINTS[i].id]) { next = CHECKPOINTS[i]; break; }
+  for (var i = 0; i < CPS().length; i++) {
+    if (!doneIds[CPS()[i].id]) { next = CPS()[i]; break; }
   }
-  if (!next) { toast('Route complete — all 6 checkpoints scanned today ✓'); return; }
+  if (!next) { toast('Route complete — all ' + CPS().length + ' checkpoints checked in today ✓'); return; }
   doScan(next, null);
 });
 
@@ -693,13 +802,14 @@ function renderPatrol() {
   var done = {};
   todayScansFor(u.email).forEach(function (s) { if (!done[s.cpId] || s.ts > done[s.cpId]) done[s.cpId] = s.ts; });
   var n = 0;
-  CHECKPOINTS.forEach(function (cp) { if (done[cp.id]) n++; });
+  CPS().forEach(function (cp) { if (done[cp.id]) n++; });
   var track = el('div', 'progress-track');
   var fill = el('div', 'progress-fill');
-  fill.style.width = Math.round(n / CHECKPOINTS.length * 100) + '%';
+  fill.style.width = Math.round(n / Math.max(1, CPS().length) * 100) + '%';
   track.appendChild(fill);
   rp.appendChild(track);
-  CHECKPOINTS.forEach(function (cp, i) {
+  CPS().forEach(function (cp, i) {
+    if (cp.active === false) return;
     var row = el('div', 'cp-item');
     var dot = el('div', 'cp-dot' + (done[cp.id] ? ' done' : ''), done[cp.id] ? '✓' : String(i + 1));
     row.appendChild(dot);
@@ -842,7 +952,8 @@ function drawMapMarkers() {
   if (!leafletMap) return;
   if (mapLayer) { leafletMap.removeLayer(mapLayer); mapLayer = null; }
   mapLayer = L.layerGroup();
-  CHECKPOINTS.forEach(function (cp) {
+  var layerCps = CPS().filter(function (cp) { return cp.active !== false; });
+  layerCps.forEach(function (cp) {
     L.circleMarker([cp.lat, cp.lng], {
       radius: 6, color: '#64748b', fillColor: '#94a3b8', fillOpacity: 0.9, weight: 2
     }).bindTooltip(cp.name).addTo(mapLayer);
@@ -1064,6 +1175,15 @@ function renderSettings() {
     segEl.appendChild(b);
   });
   pb.appendChild(segEl);
+
+  if (u.role === 'guard') {
+    var idBtn = el('button', 'btn ghost', '🪪 My duty ID QR');
+    idBtn.addEventListener('click', function () {
+      showQrModal(u.name + ' — ID card', 'ESTATE-ID:' + u.email, u.name, 'Personal duty & identity QR');
+    });
+    pb.appendChild(idBtn);
+  }
+
   var out = el('button', 'btn ghost', '🚪 Sign out');
   out.addEventListener('click', function () {
     stopScan();
@@ -1100,6 +1220,7 @@ function renderSettings() {
   } else {
     ub.appendChild(el('div', 'empty', 'Admin access required to manage users.'));
   }
+  renderAdminQr();
 }
 
 $('btnSync').addEventListener('click', function () {
@@ -1157,8 +1278,8 @@ function loadDemoActivity() {
   var gNames = { 'james@estate.demo': 'James Lim' };
   var dayTs = function (hoursAgo) { return now - hoursAgo * 3600 * 1000; };
   for (var d = 3; d >= 1; d--) {
-    for (var i = 0; i < CHECKPOINTS.length; i++) {
-      var cp = CHECKPOINTS[i];
+    for (var i = 0; i < CPS().length; i++) {
+      var cp = CPS()[i];
       var ts = dayTs(d * 24 - (i * 1.2) - 6);
       state.scans.push({
         id: uid(), cpId: cp.id, cpName: cp.name,
@@ -1183,6 +1304,256 @@ function loadDemoActivity() {
       ack: true, ackBy: 'James Lim', ackTs: dayTs(29.9)
     });
   }
+  state.areaAlerts.push(
+    { id: uid(), ts: dayTs(20), title: 'Police advisory: rise in carpark thefts nearby', body: 'Neighbourhood police report break-ins at carparks along Greenview Ave over the past week. Lock up and report suspicious activity to the guard house.', sev: 'warning', by: 'admin@estate.demo', byName: 'Admin' },
+    { id: uid(), ts: dayTs(9), title: 'Roadworks on Greenview Ave (next 3 days)', body: 'LTA roadworks between Blk 12 and Blk 18, 9am–5pm. Expect slight delays at the main gate.', sev: 'info', by: 'admin@estate.demo', byName: 'Admin' },
+    { id: uid(), ts: dayTs(2), title: 'Suspicious person spotted near playground (11pm)', body: 'Resident tip: man loitering near the playground around 11pm last night. Night shift guards to pay extra attention to CP5 zone.', sev: 'critical', by: 'admin@estate.demo', byName: 'Admin' }
+  );
+  state.dutyStatus['james@estate.demo'] = true;
+  state.dutyLog.push({ email: 'james@estate.demo', name: 'James Lim', action: 'on', ts: dayTs(6), loc: '1.33460, 103.88740' });
+}
+
+/* ================= duty / ID cards ================= */
+function toggleDuty(email) {
+  var u = currentUser();
+  if (u.email !== email) return;
+  var on = !isOnDuty(email);
+  state.dutyStatus[email] = on;
+  state.dutyLog.push({ email: email, name: u.name, action: on ? 'on' : 'off', ts: Date.now(), loc: lastFix ? lastFix.lat.toFixed(5) + ', ' + lastFix.lng.toFixed(5) : null });
+  if (state.dutyLog.length > 400) state.dutyLog = state.dutyLog.slice(-400);
+  save();
+  refreshDutyChip();
+  if (currentTab === 'dash') renderDash();
+  toast(on ? '🟢 On duty — shift clocked in' : '⚪ Off duty — shift clocked out');
+}
+
+function handleIdScan(idEmail) {
+  var u = currentUser();
+  var target = null;
+  for (var i = 0; i < state.users.length; i++) {
+    if (state.users[i].email.toLowerCase() === idEmail.toLowerCase()) { target = state.users[i]; break; }
+  }
+  if (!target) { toast('Unknown ID card', true); return; }
+  if (target.email === u.email) {
+    if (u.role !== 'guard') { toast('Duty clock-in is for guards', true); return; }
+    toggleDuty(u.email);
+    return;
+  }
+  var box = el('div');
+  var pr = el('div', 'profile-row');
+  pr.appendChild(el('div', 'avatar', (target.name || '?').charAt(0).toUpperCase()));
+  var nm = el('div', null);
+  nm.appendChild(el('div', null, target.name));
+  nm.appendChild(el('div', 'small muted', target.email + ' · ' + target.role));
+  pr.appendChild(nm);
+  box.appendChild(pr);
+  var on = isOnDuty(target.email);
+  var kv = el('div', 'kv');
+  kv.appendChild(el('span', 'k', 'Duty status'));
+  kv.appendChild(el('span', null, on ? '🟢 On duty' : '⚪ Off duty'));
+  box.appendChild(kv);
+  var kv2 = el('div', 'kv');
+  kv2.appendChild(el('span', 'k', 'Identity'));
+  kv2.appendChild(el('span', 'chip ok', 'Verified ✓'));
+  box.appendChild(kv2);
+  showModal('ID verified', box);
+}
+
+function showQrModal(title, payload, line1, line2) {
+  var box = el('div');
+  var wrap = el('div', 'qrbox');
+  var img = el('img');
+  try {
+    var qr = window.qrcode(0, 'M');
+    qr.addData(payload);
+    qr.make();
+    var n = qr.getModuleCount();
+    var cell = 5;
+    var size = (n + 8) * cell;
+    var cv = document.createElement('canvas');
+    cv.width = size; cv.height = size;
+    var ctx = cv.getContext('2d');
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, size, size);
+    ctx.fillStyle = '#000000';
+    for (var r = 0; r < n; r++) {
+      for (var c = 0; c < n; c++) {
+        if (qr.isDark(r, c)) {
+          ctx.fillRect((c + 4) * cell, (r + 4) * cell, cell, cell);
+        }
+      }
+    }
+    img.src = cv.toDataURL('image/png');
+  } catch (e) {
+    img.src = '';
+  }
+  wrap.appendChild(img);
+  wrap.appendChild(el('div', 'idline', line1));
+  if (line2) wrap.appendChild(el('div', 'idsub', line2));
+  wrap.appendChild(el('div', 'idsub', 'Payload: ' + payload));
+  box.appendChild(wrap);
+  box.appendChild(el('p', 'muted small center', 'Screenshot or print this code and place it at the checkpoint / card.'));
+  showModal(title, box);
+}
+
+/* ================= area alerts ================= */
+function unseenAlertCount() {
+  var u = currentUser();
+  if (!u) return 0;
+  var seen = state.alertsSeen[u.email] || [];
+  return state.areaAlerts.filter(function (a) { return seen.indexOf(a.id) < 0; }).length;
+}
+function markAlertsSeen() {
+  var u = currentUser();
+  if (!u) return;
+  state.alertsSeen[u.email] = state.areaAlerts.map(function (a) { return a.id; });
+  save();
+}
+
+var SEV = {
+  info: { label: 'ℹ️ Info', cls: 'chip info' },
+  warning: { label: '⚠️ Warning', cls: 'chip warn' },
+  critical: { label: '🚨 Critical', cls: 'chip dang' }
+};
+
+function renderAlerts() {
+  var u = currentUser();
+  var cw = $('alertComposeWrap');
+  cw.innerHTML = '';
+  if (u.role === 'admin') {
+    var card = el('div', 'card alert-form');
+    card.appendChild(el('h3', null, 'Post area update'));
+    var t = document.createElement('input');
+    t.type = 'text'; t.id = 'alertTitle'; t.placeholder = 'Title — e.g. "Police advisory: carpark thefts"';
+    var b = document.createElement('textarea');
+    b.id = 'alertBody'; b.placeholder = 'What is happening around the estate?';
+    var s = document.createElement('select');
+    s.id = 'alertSev';
+    Object.keys(SEV).forEach(function (k) {
+      var o = document.createElement('option');
+      o.value = k; o.textContent = SEV[k].label;
+      s.appendChild(o);
+    });
+    card.appendChild(t);
+    card.appendChild(b);
+    card.appendChild(s);
+    var post = el('button', 'btn primary', '📢 Post to estate');
+    post.addEventListener('click', function () {
+      var title = t.value.trim();
+      var body = b.value.trim();
+      if (title.length < 3) { toast('Give the update a title', true); return; }
+      state.areaAlerts.push({
+        id: uid(), ts: Date.now(), title: title, body: body,
+        sev: s.value, by: u.email, byName: u.name
+      });
+      save();
+      renderAlerts();
+      updateAlertBadge();
+      toast('📢 Area update posted');
+    });
+    card.appendChild(post);
+    cw.appendChild(card);
+  }
+
+  var list = $('areaAlerts');
+  list.innerHTML = '';
+  var seen = state.alertsSeen[u.email] || [];
+  var items = state.areaAlerts.slice().sort(function (a, b2) { return b2.ts - a.ts; });
+  if (!items.length) {
+    list.appendChild(el('div', 'empty', 'No area updates yet. The admin team will post advisories, tips and news here.'));
+    return;
+  }
+  items.forEach(function (a) {
+    var d = el('div', 'area-alert sev-' + a.sev);
+    var meta = el('div', null);
+    var chip = el('span', SEV[a.sev] ? SEV[a.sev].cls : 'chip', SEV[a.sev] ? SEV[a.sev].label : a.sev);
+    meta.appendChild(chip);
+    if (seen.indexOf(a.id) < 0) meta.appendChild(el('span', 'chip dang', 'NEW'));
+    d.appendChild(meta);
+    d.appendChild(el('h4', null, a.title));
+    if (a.body) d.appendChild(el('p', null, a.body));
+    d.appendChild(el('div', 'stamp', 'Posted by ' + a.byName + ' · ' + fmtDT(a.ts)));
+    list.appendChild(d);
+  });
+}
+$('btnMarkSeen').addEventListener('click', function () {
+  markAlertsSeen();
+  updateAlertBadge();
+  renderAlerts();
+  toast('All updates marked as read');
+});
+
+/* ================= admin: checkpoint QRs + guard IDs ================= */
+function renderAdminQr() {
+  var u = currentUser();
+  var box = $('adminQrBox');
+  box.innerHTML = '';
+  if (u.role !== 'admin') return;
+
+  var cpCard = el('div', 'card');
+  cpCard.appendChild(el('h3', null, '📍 Checkpoint QR codes'));
+  cpCard.appendChild(el('p', 'muted small', 'Generate a QR for each patrol point. Guards scan it to check in — geotagged and timestamped.'));
+
+  CPS().forEach(function (cp) {
+    var row = el('div', 'user-row');
+    var l = el('span', null, (cp.active === false ? '⛔ ' : '') + cp.name + ' · ' + cp.id);
+    row.appendChild(l);
+    var right = el('span', null);
+    var qb = el('button', 'btn small ghost2', 'QR');
+    qb.addEventListener('click', function () {
+      showQrModal(cp.name, cp.id, cp.name, 'Place this QR at the physical location');
+    });
+    right.appendChild(qb);
+    var tb = el('button', 'btn small ghost2', cp.active === false ? 'Activate' : 'Retire');
+    tb.addEventListener('click', function () {
+      cp.active = cp.active === false;
+      save();
+      renderAdminQr();
+      toast(cp.active ? 'Checkpoint activated' : 'Checkpoint retired — it no longer appears on routes');
+    });
+    right.appendChild(tb);
+    row.appendChild(right);
+    cpCard.appendChild(row);
+  });
+
+  var nameIn = document.createElement('input');
+  nameIn.type = 'text';
+  nameIn.id = 'newCpName';
+  nameIn.placeholder = 'New checkpoint name — e.g. "Clubhouse"';
+  nameIn.style.marginTop = '10px';
+  cpCard.appendChild(nameIn);
+  var add = el('button', 'btn ghost', '➕ Create checkpoint & QR');
+  add.addEventListener('click', function () {
+    var nm = nameIn.value.trim();
+    if (nm.length < 2) { toast('Enter a checkpoint name', true); return; }
+    var cp = { id: nextCpId(), name: nm, lat: lastFix ? lastFix.lat : ESTATE.lat, lng: lastFix ? lastFix.lng : ESTATE.lng, active: true };
+    state.checkpoints.push(cp);
+    save();
+    renderAdminQr();
+    showQrModal('Checkpoint created', cp.id, cp.name, 'Scan payload: ' + cp.id);
+  });
+  cpCard.appendChild(add);
+  box.appendChild(cpCard);
+
+  var idCard = el('div', 'card');
+  idCard.appendChild(el('h3', null, '🪪 Guard ID cards'));
+  idCard.appendChild(el('p', 'muted small', 'Each guard gets a personal ID QR. They scan it to clock on/off duty; any guard or admin can scan a card to verify identity.'));
+  state.users.forEach(function (x) {
+    if (x.role !== 'guard') return;
+    var row = el('div', 'idcard');
+    row.appendChild(el('div', 'avatar', (x.name || '?').charAt(0).toUpperCase()));
+    var m = el('div', 'scan-meta');
+    m.appendChild(el('div', 'l1', x.name));
+    m.appendChild(el('div', 'l2', x.email + ' · ' + (isOnDuty(x.email) ? '🟢 on duty' : '⚪ off duty')));
+    row.appendChild(m);
+    var qb = el('button', 'btn small ghost2', 'ID QR');
+    qb.addEventListener('click', function () {
+      showQrModal(x.name + ' — ID card', 'ESTATE-ID:' + x.email, x.name, 'Personal duty & identity QR');
+    });
+    row.appendChild(qb);
+    idCard.appendChild(row);
+  });
+  box.appendChild(idCard);
 }
 
 /* ================= boot ================= */

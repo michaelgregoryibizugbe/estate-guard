@@ -20,17 +20,24 @@ Grant camera / microphone / location permissions when the app asks.
 
 ## ✅ Feature coverage
 
-1. **QR patrol scanner** — live camera scanning of checkpoint QR codes (`ESTATE-CP1`…`CP6`),
-   with a "Simulate scan" fallback so the demo never fails.
-2. **Geotag + timestamp** — every snap stores GPS coordinates, accuracy, timestamp and photo.
-3. **Daily location log + "cloud"** — patrol logs stored on-device; Settings → Sync now simulates
-   the daily cloud sync (demo backend = localStorage/IndexedDB as agreed).
-4. **Resident alarm** — hold SOS 2 s → siren + vibration + alert banner on guard dashboard
+1. **Admin QR generation** — admins create checkpoints (Settings → Checkpoint QR codes) and
+   download/print the QR; guards scan them to check in. Guard ID cards are admin-issued too.
+2. **QR patrol check-in** — live camera scanning of checkpoint QR codes (`ESTATE-CP1`…),
+   with a "Simulate scan" fallback so the demo never fails. Each check-in is geotagged.
+3. **Geotag + timestamp** — every snap stores GPS coordinates, accuracy, timestamp and photo.
+4. **Duty clock-in via ID QR** — each guard gets a personal ID QR (`ESTATE-ID:<email>`):
+   scanning it clocks on/off duty with geotag; scanning someone else's verifies identity.
+5. **Accountability** — dashboard flags checkpoints not yet checked in today (red list).
+6. **Area alerts (situational awareness)** — admin posts advisories/tips/news around the
+   estate (info/warning/critical) into a feed with unread badges for all roles.
+7. **Daily location log + "cloud"** — patrol logs stored on-device; Settings → Sync now
+   simulates the daily cloud sync (demo backend = localStorage/IndexedDB as agreed).
+8. **Resident alarm** — hold SOS 2 s → siren + vibration + alert banner on guard dashboard
    with acknowledge flow.
-5. **Profiles + 2FA** — register by email with 6-digit OTP; optional simulated biometric unlock.
-6. **Tabs** — Dashboard, Patrol, History (OpenStreetMap with route polyline, day/night markers),
-   Residents chat forum, Settings.
-7. **Media** — voice notes, video notes and file attachments in chat (both roles).
+9. **Profiles + 2FA** — register by email with 6-digit OTP; optional simulated biometric unlock.
+10. **Tabs** — Dashboard, Patrol, History (OpenStreetMap with route polyline, day/night markers),
+    Residents chat forum, Area Alerts, Settings.
+11. **Media** — voice notes, video notes and file attachments in chat (both roles).
 
 ## 🛠 Building from source
 
