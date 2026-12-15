@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>EstateGuard</title>
+<link rel="stylesheet" href="vendor/leaflet.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<!-- ============ AUTH ============ -->
+<div id="authScreen" class="screen">
+  <div class="auth-wrap">
+    <div class="auth-logo">
+      <div class="shield">🛡️</div>
+      <h1>EstateGuard</h1>
+      <p class="muted">Estate Security Patrol &amp; Response</p>
+    </div>
+
+    <div id="authViewLogin" class="card auth-card">
+      <h2>Sign in</h2>
+      <label class="lbl">Email</label>
+      <input id="loginEmail" type="email" placeholder="you@estate.com" autocomplete="email">
+      <button id="btnLogin" class="btn primary">Continue</button>
+      <div id="bioLoginWrap" class="hidden">
+        <div class="divider"><span>or</span></div>
+        <button id="btnBioLogin" class="btn ghost">🖐️ Unlock with biometrics</button>
+      </div>
+      <p class="muted small center">New here? <a href="#" id="linkRegister">Create an account</a></p>
+      <div class="demo-hint">
+        <b>Demo accounts</b><br>
+        Admin: admin@estate.demo<br>
+        Guard: james@estate.demo<br>
+        Resident: priya@estate.demo
+      </div>
+    </div>
+
+    <div id="authViewRegister" class="card auth-card hidden">
+      <h2>Create account</h2>
+      <label class="lbl">Full name</label>
+      <input id="regName" type="text" placeholder="Jane Tan">
+      <label class="lbl">Email</label>
+      <input id="regEmail" type="email" placeholder="jane@estate.com">
+      <label class="lbl">I am a</label>
+      <div class="seg" id="regRoleSeg">
+        <button data-role="guard" class="segbtn">🛡️ Guard</button>
+        <button data-role="resident" class="segbtn active">🏠 Resident</button>
+        <button data-role="admin" class="segbtn">👑 Admin</button>
+      </div>
+      <button id="btnRegister" class="btn primary">Register</button>
+      <p class="muted small center"><a href="#" id="linkLogin">Back to sign in</a></p>
+    </div>
+
+    <div id="authViewOtp" class="card auth-card hidden">
+      <h2>Two-factor check</h2>
+      <p class="muted small">We sent a 6-digit code to <b id="otpTarget"></b>.<br>
+      <span class="chip warn">Demo mode: your code is shown below</span></p>
+      <div id="otpDemoCode" class="otp-demo">------</div>
+      <label class="lbl">Enter code</label>
+      <input id="otpInput" type="text" inputmode="numeric" maxlength="6" placeholder="000000" class="otp-input">
+      <button id="btnOtpVerify" class="btn primary">Verify</button>
+      <label class="checkline"><input type="checkbox" id="bioOptIn"> Enable biometric unlock on this device</label>
+      <p class="muted small center"><a href="#" id="linkLogin2">Back</a></p>
+    </div>
+
+    <div id="authViewBio" class="card auth-card hidden">
+      <h2>Biometric unlock</h2>
+      <p class="muted small">Hold the sensor to verify your identity.</p>
+      <div id="bioPad" class="bio-pad">🖐️<br><span>Hold to verify</span></div>
+      <p class="muted small center"><a href="#" id="linkLogin3">Use email instead</a></p>
+    </div>
+  </div>
+</div>
+
+<!-- ============ ALARM BANNER ============ -->
+<div id="alarmBanner" class="alarm-banner hidden">
+  🚨 <span id="alarmBannerText"></span>
+  <button id="alarmBannerAck" class="btn small light">Acknowledge</button>
+</div>
+
+<!-- ============ MAIN APP ============ -->
+<div id="appScreen" class="screen hidden">
+  <header class="topbar">
+    <div>
+      <div class="topbar-title" id="hdrTitle">Dashboard</div>
+      <div class="topbar-sub" id="hdrSub"></div>
+    </div>
+    <div class="shift-chip" id="shiftChip">☀️ Day</div>
+  </header>
+
+  <main id="viewDash" class="view">
+    <div id="dashContent"></div>
+  </main>
+
+  <main id="viewPatrol" class="view hidden">
+    <div class="card">
+      <h3>Patrol checkpoint scanner</h3>
+      <p class="muted small">Point the camera at a route QR code. Each snap is geotagged &amp; timestamped automatically.</p>
+      <div id="scanBox" class="scan-box">
+        <video id="scanVideo" playsinline muted></video>
+        <div id="scanOverlay" class="scan-overlay"><div class="scan-frame"></div></div>
+        <div id="scanHint" class="scan-hint">Camera off — tap Start</div>
+      </div>
+      <div class="row">
+        <button id="btnScanStart" class="btn primary">▶ Start camera</button>
+        <button id="btnScanSim" class="btn ghost">⚡ Simulate scan (demo)</button>
+      </div>
+      <div id="geoStatus" class="muted small geo-status">Location: waiting…</div>
+    </div>
+    <div class="card">
+      <h3>Route progress</h3>
+      <div id="routeProgress"></div>
+    </div>
+    <div class="card">
+      <h3>Today's snaps</h3>
+      <div id="todayScans"></div>
+    </div>
+  </main>
+
+  <main id="viewHistory" class="view hidden">
+    <div class="card">
+      <div class="row between">
+        <h3>Patrol history</h3>
+        <select id="histFilter">
+          <option value="all">All</option>
+          <option value="day">☀️ Day</option>
+          <option value="night">🌙 Night</option>
+          <option value="mine">Mine</option>
+        </select>
+      </div>
+      <div id="mapWrap" class="map-wrap"><div id="map"></div></div>
+      <div class="row seg2" id="histToggle">
+        <button data-v="list" class="segbtn active">📋 List</button>
+        <button data-v="map" class="segbtn">🗺️ Map</button>
+      </div>
+      <div id="histList"></div>
+    </div>
+  </main>
+
+  <main id="viewChat" class="view hidden">
+    <div class="chat-card">
+      <div class="chat-head">🏘️ Residents Forum</div>
+      <div id="chatList" class="chat-list"></div>
+      <div class="chat-tools">
+        <button id="btnRecAudio" class="tool">🎤</button>
+        <button id="btnRecVideo" class="tool">🎥</button>
+        <button id="btnAttach" class="tool">📎</button>
+        <input type="file" id="fileInput" class="hidden">
+        <input id="chatInput" type="text" placeholder="Message the community…">
+        <button id="btnSend" class="btn primary small">Send</button>
+      </div>
+      <div id="recStatus" class="rec-status hidden"></div>
+    </div>
+  </main>
+
+  <main id="viewSettings" class="view hidden">
+    <div class="card">
+      <h3>Profile</h3>
+      <div id="profileBox"></div>
+    </div>
+    <div class="card">
+      <h3>Cloud sync <span class="chip">demo</span></h3>
+      <p class="muted small">Patrol location logs sync daily to the estate cloud. In this demo build, data is stored locally on this device.</p>
+      <div id="syncInfo" class="muted small"></div>
+      <button id="btnSync" class="btn ghost">☁️ Sync now</button>
+    </div>
+    <div class="card">
+      <h3>User management</h3>
+      <div id="userListBox"></div>
+    </div>
+    <div class="card">
+      <h3>Data</h3>
+      <div class="row">
+        <button id="btnExport" class="btn ghost">⬇ Export JSON</button>
+        <button id="btnSeed" class="btn ghost">🌱 Load demo data</button>
+        <button id="btnReset" class="btn danger">🗑 Reset app</button>
+      </div>
+    </div>
+    <div class="card center muted small">
+      EstateGuard v1.0-demo · Investor showcase build<br>
+      Demo backend: on-device storage
+    </div>
+  </main>
+
+  <nav class="tabbar">
+    <button class="tab active" data-tab="dash"><span class="ticon">🏠</span><span>Dashboard</span></button>
+    <button class="tab" data-tab="patrol"><span class="ticon">📷</span><span>Patrol</span></button>
+    <button class="tab" data-tab="history"><span class="ticon">🕘</span><span>History</span></button>
+    <button class="tab" data-tab="chat"><span class="ticon">💬</span><span>Chat</span></button>
+    <button class="tab" data-tab="settings"><span class="ticon">⚙️</span><span>Settings</span></button>
+  </nav>
+</div>
+
+<!-- ============ MODAL ============ -->
+<div id="modal" class="modal hidden">
+  <div class="modal-card">
+    <h3 id="modalTitle"></h3>
+    <div id="modalBody"></div>
+    <button id="modalClose" class="btn primary">Close</button>
+  </div>
+</div>
+
+<div id="toast" class="toast hidden"></div>
+
+<canvas id="qrCanvas" class="hidden"></canvas>
+
+<script src="vendor/jsQR.min.js"></script>
+<script src="vendor/leaflet.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
