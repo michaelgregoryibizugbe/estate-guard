@@ -20,24 +20,36 @@ Grant camera / microphone / location permissions when the app asks.
 
 ## ✅ Feature coverage
 
-1. **Admin QR generation** — admins create checkpoints (Settings → Checkpoint QR codes) and
-   download/print the QR; guards scan them to check in. Guard ID cards are admin-issued too.
-2. **QR patrol check-in** — live camera scanning of checkpoint QR codes (`ESTATE-CP1`…),
-   with a "Simulate scan" fallback so the demo never fails. Each check-in is geotagged.
-3. **Geotag + timestamp** — every snap stores GPS coordinates, accuracy, timestamp and photo.
+1. **Live guard radar** — residents open History → Live radar and see guard stickman avatars
+   moving along the patrol route, positions updating every second (simulated patrol in demo).
+   SOS events and live shares appear as pulsing pins with movement trails.
+2. **Admin QR generation** — admins create checkpoints (Settings → Checkpoint QR codes) and
+   print the QR; guards scan them to check in. Guard ID cards are admin-issued too.
+3. **QR patrol check-in** — live camera scanning of checkpoint QR codes, with a "Simulate scan"
+   fallback. Each check-in is geotagged, timestamped and photo'd.
 4. **Duty clock-in via ID QR** — each guard gets a personal ID QR (`ESTATE-ID:<email>`):
-   scanning it clocks on/off duty with geotag; scanning someone else's verifies identity.
-5. **Accountability** — dashboard flags checkpoints not yet checked in today (red list).
-6. **Area alerts (situational awareness)** — admin posts advisories/tips/news around the
-   estate (info/warning/critical) into a feed with unread badges for all roles.
-7. **Daily location log + "cloud"** — patrol logs stored on-device; Settings → Sync now
-   simulates the daily cloud sync (demo backend = localStorage/IndexedDB as agreed).
-8. **Resident alarm** — hold SOS 2 s → siren + vibration + alert banner on guard dashboard
-   with acknowledge flow.
-9. **Profiles + 2FA** — register by email with 6-digit OTP; optional simulated biometric unlock.
-10. **Tabs** — Dashboard, Patrol, History (OpenStreetMap with route polyline, day/night markers),
-    Residents chat forum, Area Alerts, Settings.
-11. **Media** — voice notes, video notes and file attachments in chat (both roles).
+   scanning it clocks on/off duty; scanning someone else's verifies identity.
+5. **Network — Circles, Committees, Estates** — one place for all your groups:
+   - 💞 **Circles**: family & friends, live location always shared, mini-map of members
+   - 🏛 **Committees**: create committees, organise the neighbourhood
+   - 🏢 **Estates**: estate-wide chat for everyone
+   - All groups have chat with voice/video notes and file attachments, join-by-code.
+6. **Resident homepage** — SOS, Share live, Check-in quick actions, **Reports now** (community
+   reports with 👍 approve / 👎 dismiss votes), **Top highlights picked for you today**, and
+   **Live from your map** (traffic, roadworks, utilities and safety news with filters).
+7. **Share live location** — non-emergency live location sharing with audience choice:
+   community, a circle, or a selected member; 1h–24h durations, stop anytime.
+8. **Safety check-ins** — for you or requested for someone; watchers (whole circle, selected
+   neighbours or SOS contacts); recurring days + time or one-off; grace period; safe place;
+   optional code word; Create/Mine/Following/Blocked/History sections; missed check-ins
+   instantly alert watchers with location and raise an estate alarm.
+9. **Resident profile** — Settings shows My reports (with community votes) and My SOS history.
+10. **Daily location log + "cloud"** — patrol logs stored on-device; Settings → Sync now
+    simulates the daily cloud sync (demo backend = localStorage/IndexedDB as agreed).
+11. **Resident alarm** — hold SOS 2 s → siren + vibration + instant estate-wide live location
+    share + alert banner on guard dashboard with acknowledge flow.
+12. **Profiles + 2FA** — register by email with 6-digit OTP; optional simulated biometric unlock.
+13. **Media** — voice notes, video notes and file attachments in every group chat.
 
 ## 🛠 Building from source
 

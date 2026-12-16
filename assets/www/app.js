@@ -103,25 +103,44 @@ var DEFAULT_CHECKPOINTS = [
 
 function CPS() { return state.checkpoints; }
 
+function defaultGroups() {
+  return [
+    { id: 'g-estate', kind: 'estate', name: 'Greenview Estate', code: 'GV-EST1', desc: 'Everyone in the estate — all residents, guards and management.', members: ['admin@estate.demo', 'james@estate.demo', 'sam@estate.demo', 'priya@estate.demo', 'wei@estate.demo', 'raj@estate.demo', 'sara@estate.demo'], createdBy: 'admin@estate.demo' },
+    { id: 'g-mcst', kind: 'committee', name: 'Greenview MCST', code: 'GV-MCST', desc: 'Estate management committee — decisions, AGM, budgets, works.', members: ['admin@estate.demo', 'priya@estate.demo', 'wei@estate.demo'], createdBy: 'admin@estate.demo' },
+    { id: 'g-nair', kind: 'circle', name: 'Nair Family', code: 'NAIR-1', desc: 'Family & close friends — live location always on.', members: ['priya@estate.demo', 'raj@estate.demo'], createdBy: 'priya@estate.demo' }
+  ];
+}
+
 function seedState() {
   return {
     users: [
       { id: 'u-admin', name: 'Admin', email: 'admin@estate.demo', role: 'admin', bioEnabled: true, active: true },
       { id: 'u-james', name: 'James Lim', email: 'james@estate.demo', role: 'guard', bioEnabled: true, active: true },
+      { id: 'u-sam', name: 'Sam Okafor', email: 'sam@estate.demo', role: 'guard', bioEnabled: false, active: true },
       { id: 'u-priya', name: 'Priya Nair', email: 'priya@estate.demo', role: 'resident', bioEnabled: false, active: true },
-      { id: 'u-wei', name: 'Wei Ming', email: 'wei@estate.demo', role: 'resident', bioEnabled: false, active: true }
+      { id: 'u-wei', name: 'Wei Ming', email: 'wei@estate.demo', role: 'resident', bioEnabled: false, active: true },
+      { id: 'u-raj', name: 'Raj Nair', email: 'raj@estate.demo', role: 'resident', bioEnabled: false, active: true },
+      { id: 'u-sara', name: 'Sara Osei', email: 'sara@estate.demo', role: 'resident', bioEnabled: false, active: true }
     ],
     session: null,
     checkpoints: JSON.parse(JSON.stringify(DEFAULT_CHECKPOINTS)),
     scans: [],
     alarms: [],
     messages: [],
+    groups: defaultGroups(),
+    reports: [],
+    liveShares: [],
+    checkins: [],
+    checkinBlocks: [],
+    sosContacts: { 'priya@estate.demo': ['raj@estate.demo'], 'wei@estate.demo': ['priya@estate.demo'] },
     areaAlerts: [],
     alertsSeen: {},
     dutyStatus: {},
     dutyLog: [],
+    mapNews: [],
     cloudSyncedAt: null,
-    registeredBio: []
+    registeredBio: [],
+    demoSeeded: false
   };
 }
 var state = null;
@@ -131,14 +150,37 @@ function loadState() {
     state = raw ? JSON.parse(raw) : null;
   } catch (e) { state = null; }
   if (!state || !state.users) state = seedState();
-  ['scans', 'alarms', 'messages', 'users', 'areaAlerts', 'dutyLog'].forEach(function (k) {
+  ['scans', 'alarms', 'messages', 'users', 'areaAlerts', 'dutyLog', 'groups', 'reports',
+   'liveShares', 'checkins', 'checkinBlocks'].forEach(function (k) {
     if (!Array.isArray(state[k])) state[k] = [];
   });
+  if (!state.sosContacts || typeof state.sosContacts !== 'object') state.sosContacts = {};
+  if (!Array.isArray(state.mapNews)) state.mapNews = [];
+  state.messages.forEach(function (m) { if (!m.groupId) m.groupId = 'g-estate'; });
   if (!Array.isArray(state.checkpoints) || !state.checkpoints.length) {
     state.checkpoints = JSON.parse(JSON.stringify(DEFAULT_CHECKPOINTS));
   }
   if (!state.dutyStatus || typeof state.dutyStatus !== 'object') state.dutyStatus = {};
   if (!state.alertsSeen || typeof state.alertsSeen !== 'object') state.alertsSeen = {};
+  [['u-sam', 'Sam Okafor', 'sam@estate.demo', 'guard'],
+   ['u-raj', 'Raj Nair', 'raj@estate.demo', 'resident'],
+   ['u-sara', 'Sara Osei', 'sara@estate.demo', 'resident']].forEach(function (x) {
+    if (!findUser(x[2])) {
+      state.users.push({ id: x[0], name: x[1], email: x[2], role: x[3], bioEnabled: false, active: true });
+    }
+  });
+  if (!state.groups.length) state.groups = defaultGroups();
+  var gEstate = null;
+  state.groups.forEach(function (g) { if (g.id === 'g-estate') gEstate = g; });
+  if (!gEstate) {
+    state.groups.unshift(defaultGroups()[0]);
+  } else {
+    ['sam@estate.demo', 'raj@estate.demo', 'sara@estate.demo'].forEach(function (em) {
+      if (gEstate.members.indexOf(em) < 0) gEstate.members.push(em);
+    });
+  }
+  if (!state.sosContacts['priya@estate.demo']) state.sosContacts['priya@estate.demo'] = ['raj@estate.demo'];
+  if (!state.sosContacts['wei@estate.demo']) state.sosContacts['wei@estate.demo'] = ['priya@estate.demo'];
 }
 function save() {
   try {
@@ -298,6 +340,9 @@ function enterApp() {
   setInterval(refreshShift, 60000);
   setInterval(checkAlarms, 5000);
   setInterval(updateAlertBadge, 15000);
+  setInterval(radarTick, 1000);
+  setInterval(checkinTick, 10000);
+  initGuardSim();
 }
 
 function refreshDutyChip() {
@@ -341,10 +386,10 @@ function refreshShift() {
 }
 
 var TABS = {
-  dash: { view: 'viewDash', title: 'Dashboard' },
+  dash: { view: 'viewDash', title: 'Home' },
   patrol: { view: 'viewPatrol', title: 'Patrol' },
   history: { view: 'viewHistory', title: 'History' },
-  chat: { view: 'viewChat', title: 'Community' },
+  network: { view: 'viewNetwork', title: 'Network' },
   alerts: { view: 'viewAlerts', title: 'Area Alerts' },
   settings: { view: 'viewSettings', title: 'Settings' }
 };
@@ -370,7 +415,7 @@ function switchTab(tab) {
   if (tab === 'dash') renderDash();
   if (tab === 'patrol') renderPatrol();
   if (tab === 'history') { renderHistory(); scheduleMapFix(); }
-  if (tab === 'chat') renderChat();
+  if (tab === 'network') renderNetwork();
   if (tab === 'alerts') { renderAlerts(); markAlertsSeen(); updateAlertBadge(); }
   if (tab === 'settings') renderSettings();
 }
@@ -474,9 +519,36 @@ function renderDash() {
       if (holding) { clearTimeout(holding); holding = null; sos.textContent = sos._orig; }
     }
     sosWrap.appendChild(sos);
-    sosWrap.appendChild(el('div', 'sos-hint', 'Press and hold for 2 seconds'));
+    sosWrap.appendChild(el('div', 'sos-hint', 'Hold 2s — instantly shares your live location with the whole estate'));
     sosCard.appendChild(sosWrap);
     c.appendChild(sosCard);
+
+    var quick = el('div', 'card');
+    quick.appendChild(el('h3', null, 'Quick actions'));
+    var acts = el('div', 'actions-row');
+    var shareBtn = el('button', 'action-btn', '');
+    shareBtn.appendChild(el('span', 'ico', '📡'));
+    shareBtn.appendChild(document.createTextNode('Share live'));
+    shareBtn.addEventListener('click', shareLiveModal);
+    acts.appendChild(shareBtn);
+    var ciBtn = el('button', 'action-btn', '');
+    ciBtn.appendChild(el('span', 'ico', '✅'));
+    ciBtn.appendChild(document.createTextNode('Check-in'));
+    ciBtn.addEventListener('click', openCheckinHub);
+    acts.appendChild(ciBtn);
+    quick.appendChild(acts);
+    renderLiveShareChips(quick);
+    c.appendChild(quick);
+
+    renderReportsNow(c);
+
+    var hl = el('div', 'card');
+    hl.appendChild(el('h3', null, '⭐ Top highlights'));
+    hl.appendChild(el('p', 'muted small', 'Picked for you today — what\u2019s happening in and around ' + ESTATE.name + '.'));
+    renderHighlights(hl);
+    c.appendChild(hl);
+
+    renderMapNews(c);
 
     var stat = el('div', 'card');
     stat.appendChild(el('h3', null, 'Estate status'));
@@ -486,7 +558,7 @@ function renderDash() {
     g.appendChild(statBox(String(scans.length), 'Checkpoints scanned today'));
     g.appendChild(statBox(last ? fmtTime(last) : '—', 'Last patrol activity'));
     stat.appendChild(g);
-    stat.appendChild(el('p', 'muted small', 'In an emergency, guards are alerted instantly and can see your location.'));
+    stat.appendChild(el('p', 'muted small', 'Open History → Live radar to see guards on patrol around you right now.'));
     c.appendChild(stat);
   } else {
     var mine = todayScansFor(u.role === 'guard' ? u.email : null);
@@ -588,11 +660,16 @@ function triggerAlarm() {
     lat: lastFix ? lastFix.lat : null, lng: lastFix ? lastFix.lng : null, ack: false
   };
   state.alarms.push(alarm);
+  state.liveShares.push({
+    id: uid(), by: u.email, byName: u.name, ts: Date.now(),
+    audience: { type: 'estate', label: 'Whole estate (SOS)' },
+    until: Date.now() + 60 * 60000, sos: true, active: true, path: []
+  });
   save();
   siren();
   if (navigator.vibrate) { try { navigator.vibrate([400, 200, 400, 200, 600]); } catch (e) {} }
   checkAlarms();
-  toast('🚨 Alarm sent to all guards');
+  toast('🚨 Alarm sent — live location shared with the whole estate');
 }
 function ackAlarm(id) {
   for (var i = 0; i < state.alarms.length; i++) {
@@ -613,7 +690,10 @@ function checkAlarms() {
   if (!u) { b.classList.add('hidden'); return; }
   var a = activeAlarms();
   if (a.length) {
-    $('alarmBannerText').textContent = ' ' + a[a.length - 1].byName + ' needs help! · ' + a[a.length - 1].loc;
+    var lastA = a[a.length - 1];
+    $('alarmBannerText').textContent = ' ' + lastA.byName +
+      (lastA.kind === 'checkin' ? ' missed their check-in!' : ' needs help!') +
+      ' · ' + lastA.loc;
     b.classList.remove('hidden');
   } else {
     b.classList.add('hidden');
@@ -889,10 +969,17 @@ $('histToggle').addEventListener('click', function (e) {
   b.classList.add('active');
   var v = b.getAttribute('data-v');
   $('mapWrap').className = v === 'map' ? 'map-wrap' : 'map-wrap hidden';
+  $('radarWrap').className = v === 'live' ? 'map-wrap' : 'map-wrap hidden';
+  $('liveStatus').className = v === 'live' ? 'livestatus' : 'livestatus hidden';
   if (v === 'map') {
     ensureMap();
     scheduleMapFix();
     drawMapMarkers();
+  }
+  if (v === 'live') {
+    ensureRadar();
+    scheduleRadarFix();
+    renderLiveShareChips($('liveStatus'));
   }
 });
 
@@ -978,15 +1065,255 @@ function drawMapMarkers() {
   }
 }
 
-/* ================= chat ================= */
-function renderChat() {
-  var list = $('chatList');
-  list.innerHTML = '';
-  var msgs = state.messages.slice().sort(function (a, b) { return a.ts - b.ts; });
-  if (!msgs.length) {
-    list.appendChild(el('div', 'empty', 'No messages yet. Say hello to the community! 👋'));
-  }
+/* ================= network: circles / committees / estates ================= */
+var netKind = 'estate';
+var netOpenGroup = null;
+
+function myGroups(kind) {
   var u = currentUser();
+  return state.groups.filter(function (g) {
+    return g.kind === kind && g.members.indexOf(u.email) >= 0;
+  });
+}
+function groupById(id) {
+  for (var i = 0; i < state.groups.length; i++) if (state.groups[i].id === id) return state.groups[i];
+  return null;
+}
+function genCode() {
+  var s = '';
+  var chars = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+  for (var i = 0; i < 6; i++) s += chars.charAt(Math.floor(Math.random() * chars.length));
+  return s;
+}
+
+function renderNetwork() {
+  var root = $('netRoot');
+  root.innerHTML = '';
+  if (netOpenGroup) { renderGroupDetail(root); return; }
+  var u = currentUser();
+
+  var segCard = el('div', 'card');
+  var seg = el('div', 'seg');
+  [['circle', '💞 Circles'], ['committee', '🏛 Committees'], ['estate', '🏢 Estates']].forEach(function (p) {
+    var b = el('button', 'segbtn' + (netKind === p[0] ? ' active' : null), p[1]);
+    b.addEventListener('click', function () {
+      netKind = p[0];
+      netOpenGroup = null;
+      renderNetwork();
+    });
+    seg.appendChild(b);
+  });
+  segCard.appendChild(seg);
+
+  var desc = {
+    circle: 'Family & friends — live location shared with the people you trust, always.',
+    committee: 'Organisation, groups & neighbourhood — create committees for your estate.',
+    estate: 'Your estate, CDA or housing community — everyone in one place.'
+  }[netKind];
+  segCard.appendChild(el('p', 'muted small', desc));
+
+  var row = el('div', 'row');
+  var codeIn = document.createElement('input');
+  codeIn.type = 'text';
+  codeIn.placeholder = 'Join with a code…';
+  codeIn.style.flex = '1';
+  codeIn.style.marginTop = '0';
+  row.appendChild(codeIn);
+  var join = el('button', 'btn primary small', 'Join');
+  join.addEventListener('click', function () {
+    var c = codeIn.value.trim().toUpperCase();
+    if (!c) { toast('Enter a join code', true); return; }
+    var g = null;
+    for (var i = 0; i < state.groups.length; i++) {
+      if (state.groups[i].code.toUpperCase() === c) { g = state.groups[i]; break; }
+    }
+    if (!g) { toast('No group with that code', true); return; }
+    if (g.members.indexOf(u.email) >= 0) { toast('You are already in ' + g.name); openGroup(g.id); return; }
+    g.members.push(u.email);
+    save();
+    toast('Joined ' + g.name + ' ✓');
+    openGroup(g.id);
+  });
+  row.appendChild(join);
+  segCard.appendChild(row);
+  var mkLabel = { circle: '➕ Create circle', committee: '➕ Create committee', estate: '➕ Register estate' }[netKind];
+  var create = el('button', 'btn ghost', mkLabel);
+  create.addEventListener('click', function () { createGroupModal(netKind); });
+  segCard.appendChild(create);
+  root.appendChild(segCard);
+
+  var listCard = el('div', 'card');
+  listCard.appendChild(el('h3', null, 'Your ' + (netKind === 'circle' ? 'circles' : netKind === 'committee' ? 'committees' : 'estates')));
+  var gs = myGroups(netKind);
+  if (!gs.length) {
+    listCard.appendChild(el('div', 'empty', 'Nothing here yet — create one or join with a code.'));
+  }
+  gs.forEach(function (g) {
+    var item = el('div', 'group-item');
+    item.appendChild(el('div', 'net-ico', g.kind === 'circle' ? '💞' : g.kind === 'committee' ? '🏛' : '🏢'));
+    var m = el('div', 'scan-meta');
+    m.appendChild(el('div', 'l1', g.name));
+    m.appendChild(el('div', 'l2', g.members.length + ' member' + (g.members.length === 1 ? '' : 's') +
+      ' · ' + (g.kind === 'circle' ? 'location sharing on' : g.desc || '')));
+    item.appendChild(m);
+    item.appendChild(el('span', 'code-chip', g.code));
+    item.addEventListener('click', function () { openGroup(g.id); });
+    listCard.appendChild(item);
+  });
+  root.appendChild(listCard);
+}
+
+function createGroupModal(kind) {
+  var u = currentUser();
+  var box = el('div');
+  var nameIn = document.createElement('input');
+  nameIn.type = 'text';
+  nameIn.placeholder = kind === 'circle' ? 'Circle name — e.g. "Okafor Family"' :
+    kind === 'committee' ? 'Committee name — e.g. "Estate Security Committee"' :
+    'Estate name — e.g. "Palm Grove Court"';
+  box.appendChild(nameIn);
+  var dIn = document.createElement('textarea');
+  dIn.placeholder = 'What is this group about? (optional)';
+  box.appendChild(dIn);
+  var mk = el('button', 'btn primary', 'Create & get join code');
+  mk.addEventListener('click', function () {
+    var nm = nameIn.value.trim();
+    if (nm.length < 2) { toast('Enter a name', true); return; }
+    var g = {
+      id: uid(), kind: kind, name: nm, code: genCode(), desc: dIn.value.trim(),
+      members: [u.email], createdBy: u.email
+    };
+    state.groups.push(g);
+    save();
+    $('modal').classList.add('hidden');
+    netKind = kind;
+    openGroup(g.id);
+    toast('Created — share code ' + g.code);
+  });
+  box.appendChild(mk);
+  showModal(kind === 'circle' ? 'New circle' : kind === 'committee' ? 'New committee' : 'New estate', box);
+}
+
+function openGroup(id) {
+  netOpenGroup = id;
+  switchTab('network');
+}
+
+function renderGroupDetail(root) {
+  var u = currentUser();
+  var g = groupById(netOpenGroup);
+  if (!g) { netOpenGroup = null; renderNetwork(); return; }
+  root.innerHTML = '';
+
+  var back = el('div', 'backrow');
+  var bk = el('button', 'btn small ghost2', '← Network');
+  bk.addEventListener('click', function () { netOpenGroup = null; renderNetwork(); });
+  back.appendChild(bk);
+  root.appendChild(back);
+
+  var head = el('div', 'card');
+  var hh = el('div', 'net-head');
+  hh.appendChild(el('div', 'net-ico', g.kind === 'circle' ? '💞' : g.kind === 'committee' ? '🏛' : '🏢'));
+  var m = el('div', 'scan-meta');
+  m.appendChild(el('div', 'l1', g.name));
+  m.appendChild(el('div', 'l2', (g.kind === 'circle' ? 'Circle' : g.kind === 'committee' ? 'Committee' : 'Estate') + ' · ' + g.members.length + ' members'));
+  hh.appendChild(m);
+  hh.appendChild(el('span', 'code-chip', g.code));
+  head.appendChild(hh);
+  if (g.desc) head.appendChild(el('p', 'muted small', g.desc));
+
+  if (g.kind === 'circle') {
+    var tl = el('div', 'toggleline');
+    tl.appendChild(el('span', null, '📍 Live location sharing'));
+    var sw = el('div', 'switch' + (g.shareLoc !== false ? ' on' : ''));
+    sw.addEventListener('click', function () {
+      g.shareLoc = g.shareLoc === false ? true : false;
+      save();
+      renderGroupDetail(root);
+      toast(g.shareLoc === false ? 'Location sharing paused' : 'Location sharing on — members can always see you');
+    });
+    tl.appendChild(sw);
+    head.appendChild(tl);
+    var mm = el('div', 'mini-map');
+    mm.id = 'circleMap';
+    head.appendChild(mm);
+    root.appendChild(head);
+    renderCircleMap(g);
+  } else {
+    root.appendChild(head);
+  }
+
+  var memCard = el('div', 'card');
+  memCard.appendChild(el('h3', null, 'Members'));
+  g.members.forEach(function (em) {
+    var mu = findUser(em);
+    if (!mu) return;
+    var r = el('div', 'memrow');
+    r.appendChild(el('div', 'avatar', (mu.name || '?').charAt(0).toUpperCase()));
+    var mm2 = el('div', 'scan-meta');
+    var roleChip = mu.role === 'guard' ? ' 🛡️' : mu.role === 'admin' ? ' 👑' : '';
+    mm2.appendChild(el('div', 'l1', mu.name + roleChip));
+    var extra = em === g.createdBy ? ' · owner' : '';
+    if (g.kind === 'circle' && mu.email !== u.email) extra += ' · ' + (isOnDuty(em) ? 'on duty' : 'location visible');
+    mm2.appendChild(el('div', 'l2', mu.email + extra));
+    r.appendChild(mm2);
+    memCard.appendChild(r);
+  });
+  var leave = el('button', 'btn small ghost2', 'Leave group');
+  leave.addEventListener('click', function () {
+    var i = g.members.indexOf(u.email);
+    if (i >= 0) g.members.splice(i, 1);
+    save();
+    netOpenGroup = null;
+    renderNetwork();
+    toast('Left ' + g.name);
+  });
+  memCard.appendChild(leave);
+  root.appendChild(memCard);
+
+  var chat = el('div', 'chatarea');
+  chat.appendChild(el('div', 'chat-head', '💬 ' + g.name + ' chat'));
+  var list = el('div', 'chat-list');
+  list.id = 'chatList';
+  chat.appendChild(list);
+  var tools = el('div', 'chat-tools');
+  var bA = el('button', 'tool', '🎤'); bA.id = 'btnRecAudio';
+  var bV = el('button', 'tool', '🎥'); bV.id = 'btnRecVideo';
+  var bF = el('button', 'tool', '📎'); bF.id = 'btnAttach';
+  var fi = document.createElement('input');
+  fi.type = 'file'; fi.className = 'hidden'; fi.id = 'fileInput';
+  var ci = document.createElement('input');
+  ci.type = 'text'; ci.id = 'chatInput'; ci.placeholder = 'Message ' + g.name + '…';
+  var send = el('button', 'btn primary small', 'Send'); send.id = 'btnSend';
+  tools.appendChild(bA); tools.appendChild(bV); tools.appendChild(bF); tools.appendChild(fi); tools.appendChild(ci); tools.appendChild(send);
+  chat.appendChild(tools);
+  var rs = el('div', 'rec-status hidden'); rs.id = 'recStatus';
+  chat.appendChild(rs);
+  root.appendChild(chat);
+
+  renderChat(g.id);
+  bindChatTools(g.id);
+  ci.addEventListener('keydown', function (e) { if (e.key === 'Enter') sendGroupChat(g.id); });
+  send.addEventListener('click', function () { sendGroupChat(g.id); });
+}
+
+function sendGroupChat(groupId) {
+  var t = $('chatInput').value.trim();
+  if (!t) return;
+  $('chatInput').value = '';
+  pushMessage('text', { text: t }, groupId);
+}
+
+function renderChat(groupId) {
+  var list = $('chatList');
+  if (!list) return;
+  list.innerHTML = '';
+  var u = currentUser();
+  var msgs = state.messages.filter(function (m) { return (m.groupId || 'g-estate') === groupId; })
+    .sort(function (a, b) { return a.ts - b.ts; });
+  if (!msgs.length) {
+    list.appendChild(el('div', 'empty', 'No messages yet. Say hello! 👋'));
+  }
   msgs.forEach(function (m) {
     var div = el('div', 'msg' + (m.author === u.email ? ' mine' : ''));
     if (m.author !== u.email) div.appendChild(el('div', 'author', m.authorName + ' · ' + m.role));
@@ -1026,10 +1353,11 @@ function hydrateMedia(m, cb) {
     if (blob) cb(URL.createObjectURL(blob));
   }).catch(function () {});
 }
-function pushMessage(kind, payload) {
+function pushMessage(kind, payload, groupId) {
   var u = currentUser();
   var m = {
-    id: uid(), ts: Date.now(), author: u.email, authorName: u.name, role: u.role, kind: kind
+    id: uid(), ts: Date.now(), author: u.email, authorName: u.name, role: u.role,
+    kind: kind, groupId: groupId || 'g-estate'
   };
   if (kind === 'text') m.text = payload.text;
   else {
@@ -1038,49 +1366,45 @@ function pushMessage(kind, payload) {
     m.fileName = payload.fileName;
   }
   state.messages.push(m);
-  if (state.messages.length > 300) state.messages = state.messages.slice(-300);
+  if (state.messages.length > 400) state.messages = state.messages.slice(-400);
   save();
-  renderChat();
+  renderChat(m.groupId);
 }
 
-$('btnSend').addEventListener('click', sendChat);
-$('chatInput').addEventListener('keydown', function (e) {
-  if (e.key === 'Enter') sendChat();
-});
-function sendChat() {
-  var t = $('chatInput').value.trim();
-  if (!t) return;
-  $('chatInput').value = '';
-  pushMessage('text', { text: t });
+function bindChatTools(groupId) {
+  var bA = $('btnRecAudio');
+  var bV = $('btnRecVideo');
+  var bF = $('btnAttach');
+  var fi = $('fileInput');
+  if (!bA) return;
+  bA.onclick = function () { toggleRec('audio', groupId); };
+  bV.onclick = function () { toggleRec('video', groupId); };
+  bF.onclick = function () { fi.click(); };
+  fi.onchange = function () {
+    var f = this.files && this.files[0];
+    this.value = '';
+    if (!f) return;
+    if (f.size > 8 * 1024 * 1024) { toast('File too large (max 8 MB in demo)', true); return; }
+    var kind = f.type.indexOf('image/') === 0 ? 'image' : 'file';
+    if (f.type.indexOf('audio/') === 0) kind = 'audio';
+    if (f.type.indexOf('video/') === 0) kind = 'video';
+    f.arrayBuffer().then(function (buf) {
+      var id = uid();
+      return idbPut(id, new Blob([buf], { type: f.type || 'application/octet-stream' })).then(function () {
+        pushMessage(kind, { mediaId: id, mediaMime: f.type, fileName: f.name }, groupId);
+        toast('Attached ' + f.name);
+      });
+    }).catch(function () { toast('Could not attach file', true); });
+  };
 }
-
-$('btnAttach').addEventListener('click', function () { $('fileInput').click(); });
-$('fileInput').addEventListener('change', function () {
-  var f = this.files && this.files[0];
-  this.value = '';
-  if (!f) return;
-  if (f.size > 8 * 1024 * 1024) { toast('File too large (max 8 MB in demo)', true); return; }
-  var kind = f.type.indexOf('image/') === 0 ? 'image' : 'file';
-  if (f.type.indexOf('audio/') === 0) kind = 'audio';
-  if (f.type.indexOf('video/') === 0) kind = 'video';
-  f.arrayBuffer().then(function (buf) {
-    var id = uid();
-    return idbPut(id, new Blob([buf], { type: f.type || 'application/octet-stream' })).then(function () {
-      pushMessage(kind, { mediaId: id, mediaMime: f.type, fileName: f.name });
-      toast('Attached ' + f.name);
-    });
-  }).catch(function () { toast('Could not attach file', true); });
-});
 
 /* voice + video recording */
 var mediaRec = null;
 var recKind = null;
 var recStream = null;
+var recGroup = null;
 
-$('btnRecAudio').addEventListener('click', function () { toggleRec('audio'); });
-$('btnRecVideo').addEventListener('click', function () { toggleRec('video'); });
-
-function toggleRec(kind) {
+function toggleRec(kind, groupId) {
   if (mediaRec && recKind) { stopRec(); return; }
   var btn = kind === 'audio' ? $('btnRecAudio') : $('btnRecVideo');
   var constraints = kind === 'audio'
@@ -1089,6 +1413,7 @@ function toggleRec(kind) {
   navigator.mediaDevices.getUserMedia(constraints).then(function (stream) {
     recStream = stream;
     recKind = kind;
+    recGroup = groupId || 'g-estate';
     var opts = {};
     if (kind === 'audio' && window.MediaRecorder && MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported('audio/webm')) {
       opts = { mimeType: 'audio/webm' };
@@ -1106,7 +1431,7 @@ function toggleRec(kind) {
       if (!blob.size) { toast('Recording was empty', true); return; }
       var id = uid();
       idbPut(id, blob).then(function () {
-        pushMessage(kind, { mediaId: id, mediaMime: blob.type, fileName: (kind === 'audio' ? 'voice' : 'video') + '-note.webm' });
+        pushMessage(kind, { mediaId: id, mediaMime: blob.type, fileName: (kind === 'audio' ? 'voice' : 'video') + '-note.webm' }, recGroup);
         toast((kind === 'audio' ? '🎤 Voice' : '🎥 Video') + ' note sent');
       }).catch(function () { toast('Could not save recording', true); });
     };
@@ -1135,12 +1460,37 @@ function cleanupRec() {
     for (var i = 0; i < tracks.length; i++) tracks[i].stop();
     recStream = null;
   }
-  $('btnRecAudio').classList.remove('recording');
-  $('btnRecVideo').classList.remove('recording');
-  $('recStatus').classList.add('hidden');
+  var bA = $('btnRecAudio');
+  var bV = $('btnRecVideo');
+  if (bA) bA.classList.remove('recording');
+  if (bV) bV.classList.remove('recording');
+  var rs = $('recStatus');
+  if (rs) rs.classList.add('hidden');
   if (k) toast('Processing recording…');
 }
 
+/* circle live map */
+var circleMapObj = null;
+function renderCircleMap(g) {
+  setTimeout(function () {
+    var holder = $('circleMap');
+    if (!holder || !window.L) return;
+    if (circleMapObj) { circleMapObj.remove(); circleMapObj = null; }
+    circleMapObj = L.map('circleMap', { center: [ESTATE.lat, ESTATE.lng], zoom: 17 });
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19 }).addTo(circleMapObj);
+    var lg = L.layerGroup().addTo(circleMapObj);
+    g.members.forEach(function (em) {
+      if (em === currentUser().email) return;
+      var mu = findUser(em);
+      if (!mu) return;
+      var p = simPersonPos(em);
+      L.marker([p.lat, p.lng], {
+        icon: L.divIcon({ className: '', html: memberPinHtml(mu.name), iconSize: [40, 50], iconAnchor: [20, 44] })
+      }).addTo(lg);
+    });
+    circleMapObj.setView([ESTATE.lat, ESTATE.lng], 17);
+  }, 60);
+}
 /* ================= settings ================= */
 function renderSettings() {
   var u = currentUser();
@@ -1192,6 +1542,19 @@ function renderSettings() {
     location.reload();
   });
   pb.appendChild(out);
+
+  if (u.role === 'resident') {
+    var act = el('div', 'card');
+    act.appendChild(el('h3', null, 'My activity'));
+    var r1 = el('button', 'btn ghost', '📣 My reports & community votes');
+    r1.addEventListener('click', showMyReports);
+    var r2 = el('button', 'btn ghost', '🚨 My SOS history');
+    r2.addEventListener('click', showMySos);
+    act.appendChild(r1);
+    act.appendChild(r2);
+    c.appendChild(act);
+  }
+  renderSosContacts();
 
   $('syncInfo').textContent = state.cloudSyncedAt
     ? 'Last sync: ' + fmtDT(state.cloudSyncedAt) + ' · ' + state.scans.length + ' location records stored'
@@ -1297,6 +1660,34 @@ function loadDemoActivity() {
   mk('Wei Ming', 'wei@estate.demo', 'resident', 'Yes, reported it last week. @guards can this be escalated?', 25);
   mk('James Lim', 'james@estate.demo', 'guard', 'Noted Priya — logged with management, contractor coming Friday morning.', 24);
   mk('Admin', 'admin@estate.demo', 'admin', 'Reminder: town hall this Saturday 10am at the function room. 🏘️', 8);
+  mk('Priya Nair', 'priya@estate.demo', 'resident', 'Circle — dinner at ours Sunday 6pm? 🍛', 5);
+  mk('Raj Nair', 'raj@estate.demo', 'resident', 'Bringing dessert! And I can pick up Dad from the airport at 4.', 4.5);
+  mk('Admin', 'admin@estate.demo', 'admin', 'Committee: security vendor quotes reviewed — decision at next meeting.', 3);
+  state.reports.push(
+    { id: uid(), by: 'wei@estate.demo', byName: 'Wei Ming', cat: 'Suspicious', text: 'Two men trying car doors in Car Park B2 around 10pm. Described as hoodies, left in a white van.', lat: 1.33370, lng: 103.88700, ts: dayTs(5), up: ['priya@estate.demo', 'sara@estate.demo', 'raj@estate.demo'], down: [], photoId: null, dist: '200m' },
+    { id: uid(), by: 'sara@estate.demo', byName: 'Sara Osei', cat: 'Noise', text: 'Loud renovation noise from Blk 8 unit 03 after 10pm — past the permitted hours.', lat: 1.33420, lng: 103.88800, ts: dayTs(2), up: ['wei@estate.demo'], down: [], photoId: null, dist: '150m' },
+    { id: uid(), by: 'raj@estate.demo', byName: 'Raj Nair', cat: 'Traffic', text: 'Illegal parking at the main gate again — blocking one lane during school hours.', lat: 1.33510, lng: 103.88690, ts: dayTs(1), up: ['priya@estate.demo'], down: ['sara@estate.demo'], photoId: null, dist: 'at gate' }
+  );
+  state.mapNews.push(
+    { id: uid(), cat: 'Traffic', title: 'Slow traffic on Greenview Ave towards the expressway', body: 'Queue building up from the main gate junction after a stalled vehicle. Expect 10–15 min delay.', src: 'Live traffic feed', dist: '400m', ts: dayTs(0.3) },
+    { id: uid(), cat: 'Roads', title: 'Roadworks: lane closure on Greenview Ave (Blk 12–18)', body: 'LTA roadworks 9am–5pm for the next 3 days. Single-lane traffic.', src: 'LTA updates', dist: '600m', ts: dayTs(1.2) },
+    { id: uid(), cat: 'Utilities', title: 'Planned water maintenance tonight 11pm–3am', body: 'PUB maintenance in the estate zone. Water supply may be intermittent.', src: 'PUB notices', dist: 'in estate', ts: dayTs(2.4) },
+    { id: uid(), cat: 'Safety', title: 'Police advisory: rise in carpark thefts nearby', body: 'Neighbourhood police centre reports a spike in the wider district. Lock up and report suspicious activity.', src: 'Neighbourhood police', dist: '1.2km', ts: dayTs(3) },
+    { id: uid(), cat: 'Community', title: 'Weekend farmers market at the town plaza', body: 'Every Saturday 8am–2pm, 5 minutes walk from the estate.', src: 'Community board', dist: '500m', ts: dayTs(4) }
+  );
+  state.checkins.push({
+    id: uid(), forEmail: 'priya@estate.demo', forName: 'Priya Nair',
+    byEmail: 'priya@estate.demo', byName: 'Priya Nair',
+    watchers: { type: 'circle', circleId: 'g-nair', emails: [] },
+    days: [1, 2, 3, 4, 5], time: '21:30', mode: 'daily', dueTs: 0,
+    intervalH: 0, graceMin: 15, safePlace: 'Home', safeLat: ESTATE.lat, safeLng: ESTATE.lng,
+    codeWord: 'SUNFLOWER', created: dayTs(20), active: true, history: [
+      { due: dayTs(24), confirmedTs: dayTs(23.9), missed: false },
+      { due: dayTs(48), confirmedTs: dayTs(47.8), missed: false }
+    ]
+  });
+  var ci = state.checkins[0];
+  ci.nextDue = computeNextDue(ci);
   if (!state.alarms.length) {
     state.alarms.push({
       id: uid(), by: 'wei@estate.demo', byName: 'Wei Ming', ts: dayTs(30),
@@ -1556,11 +1947,1088 @@ function renderAdminQr() {
   box.appendChild(idCard);
 }
 
+/* ================= live radar (simulated realtime layer) ================= */
+var GUARD_SVG = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none">' +
+  '<rect x="7.4" y="1.6" width="9.2" height="2.6" rx="1.3" fill="#fff"/>' +
+  '<rect x="9.2" y="3.4" width="5.6" height="1.4" rx="0.7" fill="#dbeafe"/>' +
+  '<circle cx="12" cy="7" r="2.7" fill="#fff"/>' +
+  '<path d="M12 10.4 L12 15.4 M12 15.4 L9.2 20.6 M12 15.4 L14.8 20.6 M12 11.2 L8.4 13.6 M12 11.2 L15.6 13.6" stroke="#fff" stroke-width="2" stroke-linecap="round"/>' +
+  '</svg>';
+
+var SIM = { guards: {} };
+var radarMapObj = null;
+var radarLayer = null;
+var radarMarkers = {};
+
+function routePath() {
+  var p = [];
+  CPS().forEach(function (cp) { if (cp.active !== false) p.push([cp.lat, cp.lng]); });
+  return p.length ? p : [[ESTATE.lat, ESTATE.lng]];
+}
+function initGuardSim() {
+  var path = routePath();
+  var guards = state.users.filter(function (u) { return u.role === 'guard' && u.active !== false; });
+  guards.forEach(function (gu, i) {
+    if (!SIM.guards[gu.email]) {
+      SIM.guards[gu.email] = {
+        name: gu.name, path: path, seg: i % path.length,
+        t: (i * 0.37) % 1, speed: 0.016 + i * 0.006, off: (i - (guards.length - 1) / 2) * 0.0006
+      };
+    } else {
+      SIM.guards[gu.email].path = path;
+      SIM.guards[gu.email].name = gu.name;
+    }
+  });
+}
+function lerp(a, b, t) { return a + (b - a) * t; }
+function advanceSim() {
+  var path = routePath();
+  Object.keys(SIM.guards).forEach(function (em) {
+    var s = SIM.guards[em];
+    if (s.path !== path) s.path = path;
+    s.t += s.speed;
+    while (s.t >= 1) { s.t -= 1; s.seg = (s.seg + 1) % s.path.length; }
+  });
+}
+function guardPos(email) {
+  var s = SIM.guards[email];
+  if (!s) { initGuardSim(); s = SIM.guards[email]; }
+  if (!s) return { lat: ESTATE.lat, lng: ESTATE.lng };
+  var a = s.path[s.seg], b = s.path[(s.seg + 1) % s.path.length];
+  return { lat: lerp(a[0], b[0], s.t) + s.off, lng: lerp(a[1], b[1], s.t) - s.off * 0.6 };
+}
+function hashStr(s) {
+  var h = 0;
+  for (var i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) % 100000;
+  return h / 100000;
+}
+function simPersonPos(email) {
+  var h = hashStr(email);
+  var now = Date.now() / 60000;
+  return {
+    lat: ESTATE.lat + (h - 0.5) * 0.004 + Math.sin(now + h * 10) * 0.0009,
+    lng: ESTATE.lng + (hashStr(email + 'x') - 0.5) * 0.004 + Math.cos(now + h * 10) * 0.0009
+  };
+}
+function guardPinHtml(name) {
+  return '<div class="guardpin"><div class="av">' + GUARD_SVG + '</div><div class="nm">' + esc(name) + '</div></div>';
+}
+function memberPinHtml(name, cls) {
+  return '<div class="guardpin memberpin' + (cls ? ' ' + cls : '') + '"><div class="av">' +
+    esc((name || '?').charAt(0).toUpperCase()) + '</div><div class="nm">' + esc(name) + '</div></div>';
+}
+function sosPinHtml(name) {
+  return '<div class="guardpin sospin"><div class="av" style="background:linear-gradient(150deg,#ff4d67,#b3122a);border-color:#fecdd3;">🚨</div><div class="nm">' + esc(name) + ' · SOS</div></div>';
+}
+
+function ensureRadar() {
+  if (radarMapObj || !window.L) { drawRadarMarkers(); return; }
+  radarMapObj = L.map('radarMap', { center: [ESTATE.lat, ESTATE.lng], zoom: 17 });
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    maxZoom: 19, attribution: '© OpenStreetMap'
+  }).addTo(radarMapObj);
+  var note = el('div', 'map-note', 'Live demo: guard positions update every second (simulated patrol).');
+  $('radarWrap').appendChild(note);
+  var legend = $('radarLegend');
+  legend.innerHTML = '';
+  legend.appendChild(el('span', null, '🛡️ Guards on patrol'));
+  legend.appendChild(el('span', null, '🟢 Live shares'));
+  legend.appendChild(el('span', null, '🚨 SOS'));
+  radarLayer = L.layerGroup().addTo(radarMapObj);
+  initGuardSim();
+  drawRadarMarkers();
+}
+function scheduleRadarFix() {
+  setTimeout(function () { if (radarMapObj) radarMapObj.invalidateSize(); }, 250);
+}
+function clearRadarMarkers() {
+  Object.keys(radarMarkers).forEach(function (k) {
+    try { radarLayer.removeLayer(radarMarkers[k]); } catch (e) {}
+  });
+  radarMarkers = {};
+}
+function upsertPin(key, lat, lng, html) {
+  if (!radarMapObj) return;
+  if (!radarMarkers[key]) {
+    radarMarkers[key] = L.marker([lat, lng], {
+      icon: L.divIcon({ className: '', html: html, iconSize: [44, 54], iconAnchor: [22, 48] })
+    }).addTo(radarLayer);
+  } else {
+    radarMarkers[key].setLatLng([lat, lng]);
+  }
+}
+function drawRadarMarkers() {
+  if (!radarMapObj) return;
+  clearRadarMarkers();
+  var u = currentUser();
+  var path = routePath();
+  L.polyline(path.concat([path[0]]), { color: '#3b82f6', weight: 2, opacity: 0.35, dashArray: '4 8' }).addTo(radarLayer);
+  state.users.filter(function (x) { return x.role === 'guard' && x.active !== false; }).forEach(function (gu) {
+    var p = guardPos(gu.email);
+    upsertPin('guard:' + gu.email, p.lat, p.lng, guardPinHtml(gu.name));
+  });
+  visibleShares().forEach(function (s) {
+    var p = sharePos(s);
+    if (!p) return;
+    var html = s.sos ? sosPinHtml(s.byName) : memberPinHtml(s.byName, 'sharepin');
+    upsertPin('share:' + s.id, p.lat, p.lng, html);
+    if (s.path && s.path.length > 1) {
+      L.polyline(s.path.slice(-12), { color: s.sos ? '#ff4d67' : '#22c55e', weight: 3, opacity: 0.5 }).addTo(radarLayer);
+    }
+  });
+  activeAlarms().forEach(function (a) {
+    if (a.lat && a.lng) {
+      upsertPin('sos:' + a.id, a.lat, a.lng, sosPinHtml(a.byName));
+    }
+  });
+  var bounds = [];
+  Object.keys(radarMarkers).forEach(function (k) {
+    var ll = radarMarkers[k].getLatLng();
+    bounds.push([ll.lat, ll.lng]);
+  });
+  if (bounds.length > 1) {
+    radarMapObj.fitBounds(bounds, { padding: [34, 34], maxZoom: 18 });
+  }
+}
+function visibleShares() {
+  var u = currentUser();
+  return state.liveShares.filter(function (s) {
+    if (!s.active || Date.now() > s.until) return false;
+    if (s.by === u.email) return true;
+    if (s.audience.type === 'estate') return true;
+    if (s.audience.type === 'circle') {
+      var g = groupById(s.audience.circleId);
+      return g && g.members.indexOf(u.email) >= 0;
+    }
+    if (s.audience.type === 'member') return s.audience.memberEmail === u.email;
+    return false;
+  });
+}
+function sharePos(s) {
+  var u = currentUser();
+  if (s.by === u.email) {
+    var p = lastFix ? { lat: lastFix.lat, lng: lastFix.lng } : simPersonPos(s.by);
+    if (!s.path.length || Math.abs(s.path[s.path.length - 1][0] - p.lat) > 0.00001) {
+      s.path.push([p.lat, p.lng]);
+      if (s.path.length > 30) s.path = s.path.slice(-30);
+    }
+    return p;
+  }
+  var p2 = simPersonPos(s.by);
+  s.path.push([p2.lat, p2.lng]);
+  if (s.path.length > 30) s.path = s.path.slice(-30);
+  return p2;
+}
+function radarTick() {
+  advanceSim();
+  if (radarMapObj && !$('radarWrap').className.match(/hidden/)) {
+    initGuardSim();
+    Object.keys(SIM.guards).forEach(function (em) {
+      var p = guardPos(em);
+      if (radarMarkers['guard:' + em]) radarMarkers['guard:' + em].setLatLng([p.lat, p.lng]);
+    });
+    visibleShares().forEach(function (s) {
+      var p = sharePos(s);
+      var key = 'share:' + s.id;
+      if (radarMarkers[key]) radarMarkers[key].setLatLng([p.lat, p.lng]);
+    });
+  }
+}
+
+/* ================= share live location ================= */
+function myActiveShares() {
+  var u = currentUser();
+  return state.liveShares.filter(function (s) { return s.active && s.by === u.email && Date.now() < s.until; });
+}
+function stopShare(id) {
+  for (var i = 0; i < state.liveShares.length; i++) {
+    if (state.liveShares[i].id === id) { state.liveShares[i].active = false; }
+  }
+  save();
+  toast('Live sharing stopped');
+  if (currentTab === 'dash') renderDash();
+  var ls = $('liveStatus');
+  if (ls && !ls.className.match(/hidden/)) renderLiveShareChips(ls);
+}
+function renderLiveShareChips(container) {
+  if (!container) return;
+  var old = container.querySelector('.sharechips');
+  if (old) old.remove();
+  var mine = myActiveShares();
+  if (!mine.length) return;
+  var wrap = el('div', 'sharechips livestatus');
+  mine.forEach(function (s) {
+    var chip = el('span', 'chip live', '📡 Sharing with ' + s.audience.label + ' · until ' + fmtTime(s.until) + ' ');
+    var stop = el('button', 'stopbtn', 'Stop');
+    stop.addEventListener('click', function () { stopShare(s.id); });
+    chip.appendChild(stop);
+    wrap.appendChild(chip);
+  });
+  container.appendChild(wrap);
+}
+function shareLiveModal() {
+  var u = currentUser();
+  var box = el('div');
+  box.appendChild(el('p', 'form-hint', 'Share your live location — not an emergency. People you choose can see you move in real time until it expires.'));
+
+  box.appendChild(el('label', 'lbl', 'Who can see you?'));
+  var aud = el('div', 'cats');
+  var choices = [
+    { t: 'estate', label: '🏘 Community (estate)' },
+    { t: 'circle', label: '💞 A circle' },
+    { t: 'member', label: '👤 Selected member' }
+  ];
+  var picked = 'estate';
+  choices.forEach(function (ch, i) {
+    var b = el('button', 'cat' + (i === 0 ? ' on' : ''), ch.label);
+    b.addEventListener('click', function () {
+      picked = ch.t;
+      var all = aud.querySelectorAll('.cat');
+      for (var j = 0; j < all.length; j++) all[j].classList.remove('on');
+      b.classList.add('on');
+      updateSub();
+    });
+    aud.appendChild(b);
+  });
+  box.appendChild(aud);
+
+  var sub = el('div', null);
+  box.appendChild(sub);
+  function updateSub() {
+    sub.innerHTML = '';
+    if (picked === 'circle') {
+      var circles = myGroups('circle');
+      if (!circles.length) { sub.appendChild(el('p', 'form-hint', 'No circles yet — create one in Network first.')); return; }
+      var s1 = document.createElement('select');
+      circles.forEach(function (g) {
+        var o = document.createElement('option');
+        o.value = g.id; o.textContent = g.name;
+        s1.appendChild(o);
+      });
+      sub.appendChild(s1);
+    } else if (picked === 'member') {
+      var s2 = document.createElement('select');
+      state.users.forEach(function (x) {
+        if (x.email === u.email) return;
+        var o = document.createElement('option');
+        o.value = x.email; o.textContent = x.name + ' (' + x.role + ')';
+        s2.appendChild(o);
+      });
+      sub.appendChild(s2);
+    }
+  }
+  updateSub();
+
+  box.appendChild(el('label', 'lbl', 'How long?'));
+  var dur = el('div', 'cats');
+  var durs = [[1, '1 hour'], [4, '4 hours'], [8, '8 hours'], [24, '24 hours']];
+  var dPick = 4;
+  durs.forEach(function (d, i) {
+    var b = el('button', 'cat' + (i === 1 ? ' on' : ''), d[1]);
+    b.addEventListener('click', function () {
+      dPick = d[0];
+      var all = dur.querySelectorAll('.cat');
+      for (var j = 0; j < all.length; j++) all[j].classList.remove('on');
+      b.classList.add('on');
+    });
+    dur.appendChild(b);
+  });
+  box.appendChild(dur);
+
+  var go = el('button', 'btn primary', '📡 Start sharing live');
+  go.addEventListener('click', function () {
+    var audience = { type: picked, label: 'Community (estate)' };
+    if (picked === 'circle') {
+      var sel = sub.querySelector('select');
+      var g = groupById(sel ? sel.value : '');
+      if (!g) { toast('Create a circle first', true); return; }
+      audience = { type: 'circle', circleId: g.id, label: 'Circle · ' + g.name };
+    } else if (picked === 'member') {
+      var sel2 = sub.querySelector('select');
+      var mu = findUser(sel2 ? sel2.value : '');
+      if (!mu) { toast('Pick a member', true); return; }
+      audience = { type: 'member', memberEmail: mu.email, label: mu.name };
+    }
+    state.liveShares.push({
+      id: uid(), by: u.email, byName: u.name, ts: Date.now(),
+      audience: audience, until: Date.now() + dPick * 3600000, sos: false, active: true, path: []
+    });
+    save();
+    $('modal').classList.add('hidden');
+    toast('📡 Live — ' + audience.label + ' can see you for ' + dPick + 'h');
+    if (currentTab === 'dash') renderDash();
+  });
+  box.appendChild(go);
+  showModal('Share live location', box);
+}
+
+/* ================= community reports ================= */
+var REPORT_CATS = ['Suspicious', 'Theft', 'Noise', 'Traffic', 'Vandalism', 'Lost & found', 'Other'];
+
+function renderReportsNow(c) {
+  var u = currentUser();
+  var card = el('div', 'card');
+  var head = el('div', 'row between');
+  head.appendChild(el('h3', null, '📣 Reports now'));
+  var rb = el('button', 'btn small primary', '＋ Report');
+  rb.addEventListener('click', reportModal);
+  head.appendChild(rb);
+  card.appendChild(head);
+  card.appendChild(el('p', 'muted small', 'What people are reporting around the estate right now — confirm or dismiss reports.'));
+
+  var items = state.reports.slice().sort(function (a, b) { return b.ts - a.ts; }).slice(0, 5);
+  if (!items.length) {
+    card.appendChild(el('div', 'empty', 'No reports yet. See something? Say something.'));
+  }
+  items.forEach(function (r) {
+    card.appendChild(reportItem(r, u));
+  });
+  c.appendChild(card);
+}
+function reportItem(r, u) {
+  var d = el('div', 'report-item');
+  var top = el('div', 'report-top');
+  top.appendChild(el('span', 'report-cat', r.cat));
+  var verified = r.up.length - r.down.length >= 2;
+  if (verified) top.appendChild(el('span', 'chip ok', '✓ community verified'));
+  top.appendChild(el('span', 'report-time', fmtDT(r.ts)));
+  d.appendChild(top);
+  d.appendChild(el('div', 'report-body', r.text));
+  var foot = el('div', 'report-foot');
+  var up = el('button', 'vote' + (r.up.indexOf(u.email) >= 0 ? ' on-up' : ''), '👍 ' + r.up.length);
+  up.addEventListener('click', function () { voteReport(r.id, 'up'); });
+  var down = el('button', 'vote' + (r.down.indexOf(u.email) >= 0 ? ' on-down' : ''), '👎 ' + r.down.length);
+  down.addEventListener('click', function () { voteReport(r.id, 'down'); });
+  foot.appendChild(up);
+  foot.appendChild(down);
+  foot.appendChild(el('span', 'report-loc', 'by ' + r.byName + ' · ' + (r.dist || 'in estate')));
+  d.appendChild(foot);
+  if (r.photoId) {
+    var img = el('img', 'att');
+    img.style.maxWidth = '100%';
+    img.style.borderRadius = '10px';
+    img.style.marginTop = '8px';
+    d.appendChild(img);
+    idbGet(r.photoId).then(function (b) { if (b) img.src = URL.createObjectURL(b); }).catch(function () {});
+  }
+  return d;
+}
+function voteReport(id, dir) {
+  var u = currentUser();
+  for (var i = 0; i < state.reports.length; i++) {
+    var r = state.reports[i];
+    if (r.id !== id) continue;
+    var other = dir === 'up' ? r.down : r.up;
+    var mine = dir === 'up' ? r.up : r.down;
+    var oi = other.indexOf(u.email);
+    if (oi >= 0) other.splice(oi, 1);
+    var mi = mine.indexOf(u.email);
+    if (mi >= 0) mine.splice(mi, 1);
+    else mine.push(u.email);
+    break;
+  }
+  save();
+  renderDash();
+}
+function reportModal() {
+  var u = currentUser();
+  var box = el('div');
+  box.appendChild(el('label', 'lbl', 'What is it about?'));
+  var cats = el('div', 'cats');
+  var pick = REPORT_CATS[0];
+  REPORT_CATS.forEach(function (c, i) {
+    var b = el('button', 'cat' + (i === 0 ? ' on' : ''), c);
+    b.addEventListener('click', function () {
+      pick = c;
+      var all = cats.querySelectorAll('.cat');
+      for (var j = 0; j < all.length; j++) all[j].classList.remove('on');
+      b.classList.add('on');
+    });
+    cats.appendChild(b);
+  });
+  box.appendChild(cats);
+  var ta = document.createElement('textarea');
+  ta.placeholder = 'Describe what you see — where, who, what happened…';
+  box.appendChild(ta);
+  var geo = lastFix ? '📍 will be attached (' + lastFix.lat.toFixed(4) + ', ' + lastFix.lng.toFixed(4) + ')' : '📍 location unavailable — estate centre used';
+  box.appendChild(el('p', 'form-hint', geo));
+  var go = el('button', 'btn primary', 'Post report');
+  go.addEventListener('click', function () {
+    var txt = ta.value.trim();
+    if (txt.length < 5) { toast('Add a short description', true); return; }
+    var fix = lastFix || { lat: ESTATE.lat, lng: ESTATE.lng, approx: true };
+    state.reports.push({
+      id: uid(), by: u.email, byName: u.name, cat: pick, text: txt,
+      lat: fix.lat, lng: fix.lng, ts: Date.now(), up: [], down: [], photoId: null
+    });
+    save();
+    $('modal').classList.add('hidden');
+    toast('📣 Report posted to the estate');
+    renderDash();
+  });
+  box.appendChild(go);
+  showModal('Report something', box);
+}
+
+/* ================= highlights + live from your map ================= */
+function renderHighlights(card) {
+  var items = [];
+  var crit = state.areaAlerts.filter(function (a) { return a.sev === 'critical'; })
+    .sort(function (a, b) { return b.ts - a.ts; })[0];
+  if (crit) items.push({ icon: '🚨', title: crit.title, body: crit.body || 'Critical area advisory — open Alerts for details.', src: 'Area alerts' });
+  var topRep = state.reports.slice().sort(function (a, b) { return (b.up.length - b.down.length) - (a.up.length - a.down.length); })[0];
+  if (topRep && topRep.up.length >= 1) {
+    items.push({ icon: '📣', title: topRep.cat + ' — ' + topRep.text.slice(0, 60), body: topRep.up.length + ' neighbours confirmed this report.', src: 'Reports now' });
+  }
+  var news = state.mapNews.slice().sort(function (a, b) { return b.ts - a.ts; })[0];
+  if (news) items.push({ icon: '🛰️', title: news.title, body: news.dist + ' away · live from your map', src: news.src });
+  if (!items.length) {
+    items.push({ icon: '👋', title: 'Welcome to ' + ESTATE.name, body: 'Highlights from your estate and surroundings will appear here.', src: 'EstateGuard' });
+  }
+  items.slice(0, 3).forEach(function (it) {
+    var d = el('div', 'hl-card');
+    d.appendChild(el('h5', null, it.icon + ' ' + it.title));
+    d.appendChild(el('p', null, it.body));
+    d.appendChild(el('div', 'src', it.src));
+    card.appendChild(d);
+  });
+}
+
+var mapNewsFilter = 'All';
+function renderMapNews(c) {
+  var card = el('div', 'card');
+  card.id = 'mapNewsCard';
+  card.appendChild(el('h3', null, '🛰️ Live from your map'));
+  card.appendChild(el('p', 'muted small', 'Street-level updates around you — traffic, roadworks, utilities and safety news.'));
+  var chips = el('div', 'cats');
+  ['All', 'Traffic', 'Roads', 'Utilities', 'Safety', 'Community'].forEach(function (f) {
+    var b = el('button', 'cat' + (mapNewsFilter === f ? ' on' : ''), f);
+    b.addEventListener('click', function () {
+      mapNewsFilter = f;
+      var all = chips.querySelectorAll('.cat');
+      for (var j = 0; j < all.length; j++) all[j].classList.remove('on');
+      b.classList.add('on');
+      updateList();
+    });
+    chips.appendChild(b);
+  });
+  card.appendChild(chips);
+  var list = el('div', null);
+  card.appendChild(list);
+  c.appendChild(card);
+
+  function updateList() {
+    list.innerHTML = '';
+    var items = state.mapNews
+      .filter(function (n) { return mapNewsFilter === 'All' || n.cat === mapNewsFilter; })
+      .sort(function (a, b) { return b.ts - a.ts; });
+    if (!items.length) {
+      list.appendChild(el('div', 'empty', 'Nothing under this filter right now.'));
+      return;
+    }
+    items.forEach(function (n) {
+      var d = el('div', 'hl-card');
+      d.appendChild(el('h5', null, n.cat + ' · ' + n.title));
+      d.appendChild(el('p', null, n.body));
+      d.appendChild(el('div', 'src', n.src + ' · ' + n.dist + ' away · ' + fmtDT(n.ts)));
+      list.appendChild(d);
+    });
+  }
+  updateList();
+}
+
+/* ================= safety check-ins ================= */
+var ciTab = 'create';
+var CI_DRAFT = null;
+
+function openCheckinHub() {
+  var box = el('div');
+  var tabs = el('div', 'ci-tabs');
+  [['create', 'Create'], ['mine', 'Mine'], ['following', 'Following'], ['blocked', 'Blocked'], ['history', 'History']].forEach(function (t) {
+    var b = el('button', 'ci-tab' + (ciTab === t[0] ? ' on' : ''), t[1]);
+    b.addEventListener('click', function () {
+      ciTab = t[0];
+      var all = tabs.querySelectorAll('.ci-tab');
+      for (var j = 0; j < all.length; j++) all[j].classList.remove('on');
+      b.classList.add('on');
+      renderCiContent(content);
+    });
+    tabs.appendChild(b);
+  });
+  box.appendChild(tabs);
+  var content = el('div', null);
+  box.appendChild(content);
+  renderCiContent(content);
+  showModal('Safety check-ins', box);
+}
+
+function myCircles() { return myGroups('circle'); }
+function circleMembersOf(email) {
+  var out = [];
+  state.groups.forEach(function (g) {
+    if (g.kind === 'circle' && g.members.indexOf(email) >= 0) {
+      g.members.forEach(function (m) { if (m !== email && out.indexOf(m) < 0) out.push(m); });
+    }
+  });
+  return out;
+}
+function isBlocked(ownerEmail, requesterEmail) {
+  return state.checkinBlocks.some(function (b) { return b.owner === ownerEmail && b.blocked === requesterEmail; });
+}
+function fmtSchedule(ci) {
+  if (ci.mode === 'once') return 'One-off · ' + fmtDT(ci.dueTs);
+  var names = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  var d = ci.days.map(function (x) { return names[x]; }).join(' ');
+  return 'Every ' + d + ' at ' + ci.time + (ci.intervalH ? ' · every ' + ci.intervalH + 'h while out' : '');
+}
+function computeNextDue(ci) {
+  if (ci.mode === 'once') return ci.dueTs;
+  var now = new Date();
+  for (var add = 0; add <= 7; add++) {
+    var d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + add);
+    if (ci.days.indexOf(d.getDay()) < 0) continue;
+    var parts = ci.time.split(':');
+    var due = new Date(d.getFullYear(), d.getMonth(), d.getDate(), parseInt(parts[0], 10), parseInt(parts[1], 10));
+    if (due.getTime() > Date.now()) return due.getTime();
+  }
+  return Date.now() + 86400000;
+}
+function checkinState(ci) {
+  if (!ci.active) return { cls: 'ok', label: 'done' };
+  var nd = ci.nextDue;
+  var grace = (ci.graceMin || 15) * 60000;
+  if (!nd) return { cls: 'wait', label: 'scheduled' };
+  if (Date.now() < nd) return { cls: 'wait', label: 'due ' + fmtDT(nd) };
+  if (Date.now() < nd + grace) return { cls: 'wait', label: 'awaiting you — confirm!' };
+  return { cls: 'miss', label: 'MISSED — watchers alerted' };
+}
+
+function renderCiContent(root) {
+  root.innerHTML = '';
+  if (ciTab === 'create') renderCiCreate(root);
+  if (ciTab === 'mine') renderCiMine(root);
+  if (ciTab === 'following') renderCiFollowing(root);
+  if (ciTab === 'blocked') renderCiBlocked(root);
+  if (ciTab === 'history') renderCiHistory(root);
+}
+
+function renderCiCreate(root) {
+  var u = currentUser();
+  CI_DRAFT = CI_DRAFT || {
+    target: 'me', subject: u.email,
+    watchers: { type: 'circle', circleId: (myCircles()[0] || {}).id, emails: [] },
+    days: [1, 2, 3, 4, 5], time: '21:30', mode: 'daily', date: '',
+    intervalH: 0, graceMin: 15, safePlace: '', safeLat: null, safeLng: null, codeWord: ''
+  };
+  var d = CI_DRAFT;
+
+  root.appendChild(el('label', 'lbl', 'Who is it for?'));
+  var whoRow = el('div', 'row');
+  var bMe = el('button', 'btn' + (d.target === 'me' ? ' primary' : ' ghost'), '🙋 For me');
+  var bReq = el('button', 'btn' + (d.target === 'other' ? ' primary' : ' ghost'), '🤝 Request for someone');
+  whoRow.appendChild(bMe);
+  whoRow.appendChild(bReq);
+  root.appendChild(whoRow);
+  var subjectSel = null;
+  function renderSubject() {
+    var old = root.querySelector('.subjectWrap');
+    if (old) old.remove();
+    if (d.target !== 'other') return;
+    var wrap = el('div', 'subjectWrap');
+    wrap.appendChild(el('label', 'lbl', 'Request a check-in from'));
+    var s = document.createElement('select');
+    circleMembersOf(u.email).forEach(function (em) {
+      if (isBlocked(em, u.email)) return;
+      var mu = findUser(em);
+      if (!mu) return;
+      var o = document.createElement('option');
+      o.value = em; o.textContent = mu.name + ' (' + mu.email + ')';
+      s.appendChild(o);
+    });
+    s.addEventListener('change', function () { d.subject = s.value; });
+    d.subject = s.value || d.subject;
+    wrap.appendChild(s);
+    root.appendChild(wrap);
+  }
+  bMe.addEventListener('click', function () { d.target = 'me'; bMe.className = 'btn primary'; bReq.className = 'btn ghost'; renderSubject(); });
+  bReq.addEventListener('click', function () { d.target = 'other'; bReq.className = 'btn primary'; bMe.className = 'btn ghost'; renderSubject(); });
+  renderSubject();
+
+  root.appendChild(el('label', 'lbl', 'Watchers — who gets your location if you check in or miss'));
+  var wRow = el('div', 'seg');
+  [['circle', '💞 Whole circle'], ['members', '👥 Select neighbours'], ['sos', '🆘 SOS contacts']].forEach(function (w) {
+    var b = el('button', 'segbtn' + (d.watchers.type === w[0] ? ' active' : ''), w[1]);
+    b.addEventListener('click', function () {
+      d.watchers.type = w[0];
+      var all = wRow.querySelectorAll('.segbtn');
+      for (var j = 0; j < all.length; j++) all[j].classList.remove('active');
+      b.classList.add('active');
+      renderWatcherSub();
+    });
+    wRow.appendChild(b);
+  });
+  root.appendChild(wRow);
+  var wSub = el('div', null);
+  root.appendChild(wSub);
+  function renderWatcherSub() {
+    wSub.innerHTML = '';
+    if (d.watchers.type === 'circle') {
+      var circles = myCircles();
+      if (!circles.length) { wSub.appendChild(el('p', 'form-hint', 'No circle yet — create one in Network. Any circle member will see your check-ins.')); return; }
+      var s = document.createElement('select');
+      circles.forEach(function (g) {
+        var o = document.createElement('option');
+        o.value = g.id; o.textContent = g.name;
+        if (g.id === d.watchers.circleId) o.selected = true;
+        s.appendChild(o);
+      });
+      s.addEventListener('change', function () { d.watchers.circleId = s.value; });
+      wSub.appendChild(s);
+    } else if (d.watchers.type === 'members') {
+      var chips = el('div', 'cats');
+      var pool = circleMembersOf(u.email).concat([u.email === 'priya@estate.demo' ? 'raj@estate.demo' : 'priya@estate.demo']);
+      state.users.forEach(function (x) {
+        if (x.email === u.email || pool.indexOf(x.email) >= 0) {
+          if (x.email === u.email) return;
+          var on = d.watchers.emails.indexOf(x.email) >= 0;
+          var b = el('button', 'cat' + (on ? ' on' : ''), x.name);
+          b.addEventListener('click', function () {
+            var i = d.watchers.emails.indexOf(x.email);
+            if (i >= 0) d.watchers.emails.splice(i, 1);
+            else d.watchers.emails.push(x.email);
+            b.className = 'cat' + (d.watchers.emails.indexOf(x.email) >= 0 ? ' on' : '');
+          });
+          chips.appendChild(b);
+        }
+      });
+      wSub.appendChild(chips);
+    } else {
+      var list = state.sosContacts[u.email] || [];
+      if (!list.length) {
+        wSub.appendChild(el('p', 'form-hint', 'No SOS contacts yet — add them in Settings → SOS contacts.'));
+      } else {
+        list.forEach(function (em) {
+          var mu = findUser(em);
+          wSub.appendChild(el('p', 'form-hint', '🆘 ' + (mu ? mu.name : em)));
+        });
+      }
+    }
+  }
+  renderWatcherSub();
+
+  root.appendChild(el('label', 'lbl', 'When should we ping you?'));
+  var modeRow = el('div', 'seg');
+  [['daily', 'Recurring days'], ['once', 'One-off']].forEach(function (m) {
+    var b = el('button', 'segbtn' + (d.mode === m[0] ? ' active' : ''), m[1]);
+    b.addEventListener('click', function () {
+      d.mode = m[0];
+      var all = modeRow.querySelectorAll('.segbtn');
+      for (var j = 0; j < all.length; j++) all[j].classList.remove('active');
+      b.classList.add('active');
+      renderWhen();
+    });
+    modeRow.appendChild(b);
+  });
+  root.appendChild(modeRow);
+  var whenWrap = el('div', null);
+  root.appendChild(whenWrap);
+  function renderWhen() {
+    whenWrap.innerHTML = '';
+    if (d.mode === 'daily') {
+      var days = el('div', 'days-row');
+      ['S', 'M', 'T', 'W', 'T', 'F', 'S'].forEach(function (lbl, i) {
+        var p = el('div', 'day-pill' + (d.days.indexOf(i) >= 0 ? ' on' : ''), lbl);
+        p.addEventListener('click', function () {
+          var ix = d.days.indexOf(i);
+          if (ix >= 0) d.days.splice(ix, 1); else d.days.push(i);
+          p.className = 'day-pill' + (d.days.indexOf(i) >= 0 ? ' on' : '');
+        });
+        days.appendChild(p);
+      });
+      whenWrap.appendChild(days);
+    } else {
+      var dt = document.createElement('input');
+      dt.type = 'datetime-local';
+      dt.addEventListener('change', function () { d.date = dt.value; });
+      whenWrap.appendChild(dt);
+    }
+    var t = document.createElement('input');
+    t.type = 'time';
+    t.value = d.time;
+    t.style.marginTop = '8px';
+    t.addEventListener('change', function () { d.time = t.value; });
+    whenWrap.appendChild(t);
+    var ih = document.createElement('input');
+    ih.type = 'number';
+    ih.placeholder = 'Ping every N hours while out (optional)';
+    ih.min = '1';
+    ih.style.marginTop = '8px';
+    ih.addEventListener('change', function () { d.intervalH = parseInt(ih.value, 10) || 0; });
+    whenWrap.appendChild(ih);
+  }
+  renderWhen();
+
+  root.appendChild(el('label', 'lbl', 'Grace period — how long to respond before we alert watchers'));
+  var grace = document.createElement('select');
+  [[5, '5 minutes'], [10, '10 minutes'], [15, '15 minutes (recommended)'], [30, '30 minutes'], [60, '1 hour']].forEach(function (g) {
+    var o = document.createElement('option');
+    o.value = g[0]; o.textContent = g[1];
+    if (g[0] === d.graceMin) o.selected = true;
+    grace.appendChild(o);
+  });
+  grace.addEventListener('change', function () { d.graceMin = parseInt(grace.value, 10); });
+  root.appendChild(grace);
+
+  root.appendChild(el('label', 'lbl', 'Safe place (optional) — where you\u2019ll be when you respond'));
+  var sp = document.createElement('input');
+  sp.type = 'text';
+  sp.placeholder = 'e.g. Home, Gym, Office';
+  sp.value = d.safePlace;
+  sp.addEventListener('change', function () { d.safePlace = sp.value; });
+  root.appendChild(sp);
+  var saveLoc = el('button', 'btn ghost', '📍 Save my current place');
+  saveLoc.addEventListener('click', function () {
+    if (!lastFix) { toast('No location yet', true); return; }
+    d.safeLat = lastFix.lat;
+    d.safeLng = lastFix.lng;
+    if (!d.safePlace) d.safePlace = 'My current place';
+    sp.value = d.safePlace;
+    toast('📍 Place saved');
+  });
+  root.appendChild(saveLoc);
+
+  root.appendChild(el('label', 'lbl', 'Confirm code word (optional) — shared privately with watchers'));
+  var cw = document.createElement('input');
+  cw.type = 'text';
+  cw.placeholder = 'e.g. SUNFLOWER';
+  cw.value = d.codeWord;
+  cw.addEventListener('change', function () { d.codeWord = cw.value.trim().toUpperCase(); });
+  root.appendChild(cw);
+
+  var go = el('button', 'btn primary', '✅ Create check-in');
+  go.addEventListener('click', function () {
+    var ci = {
+      id: uid(), forEmail: d.target === 'me' ? u.email : d.subject,
+      forName: (findUser(d.target === 'me' ? u.email : d.subject) || {}).name || '?',
+      byEmail: u.email, byName: u.name,
+      watchers: JSON.parse(JSON.stringify(d.watchers)),
+      days: d.days.slice(), time: d.time, mode: d.mode, dueTs: 0,
+      intervalH: d.intervalH, graceMin: d.graceMin,
+      safePlace: d.safePlace, safeLat: d.safeLat, safeLng: d.safeLng,
+      codeWord: d.codeWord, created: Date.now(), active: true, history: []
+    };
+    if (ci.mode === 'once') {
+      if (!d.date) { toast('Pick a date & time for the one-off check-in', true); return; }
+      ci.dueTs = new Date(d.date).getTime();
+    }
+    ci.nextDue = computeNextDue(ci);
+    state.checkins.push(ci);
+    save();
+    CI_DRAFT = null;
+    renderCiContent(root);
+    toast('✅ Check-in set — next ping ' + fmtDT(ci.nextDue));
+  });
+  root.appendChild(go);
+  root.appendChild(el('p', 'form-hint', 'Watchers always get your location when you check in — and if you miss one, they get your location plus a missed-check-in alert.'));
+}
+
+function watcherEmails(ci) {
+  if (ci.watchers.type === 'circle') {
+    var g = groupById(ci.watchers.circleId);
+    return g ? g.members.filter(function (m) { return m !== ci.forEmail; }) : [];
+  }
+  if (ci.watchers.type === 'sos') return (state.sosContacts[ci.forEmail] || []).slice();
+  return ci.watchers.emails.slice();
+}
+function renderCiMine(root) {
+  var u = currentUser();
+  var mine = state.checkins.filter(function (c) { return c.forEmail === u.email; })
+    .sort(function (a, b) { return b.created - a.created; });
+  if (!mine.length) {
+    root.appendChild(el('div', 'empty', 'No check-ins yet. Create one — it takes 30 seconds.'));
+    return;
+  }
+  mine.forEach(function (ci) {
+    var st = checkinState(ci);
+    var d = el('div', 'ci-card');
+    var top = el('div', 'top');
+    top.appendChild(el('span', 'who', ci.forEmail === ci.byEmail ? 'For you' : 'Requested by ' + ci.byName));
+    top.appendChild(el('span', 'duedot ' + st.cls, st.label));
+    d.appendChild(top);
+    d.appendChild(el('div', 'sub', fmtSchedule(ci) +
+      ' · watchers: ' + (watcherEmails(ci).length || 0) +
+      (ci.codeWord ? ' · code word set' : '') +
+      (ci.safePlace ? ' · safe place: ' + ci.safePlace : '')));
+    if (ci.active) {
+      var confirm = el('button', 'btn primary', '🙋 I\u2019m OK — check in now');
+      confirm.addEventListener('click', function () { confirmCheckin(ci, root); });
+      d.appendChild(confirm);
+      var stop = el('button', 'btn small ghost2', 'Delete check-in');
+      stop.addEventListener('click', function () {
+        ci.active = false;
+        save();
+        renderCiContent(root);
+      });
+      d.appendChild(stop);
+    }
+    root.appendChild(d);
+  });
+}
+function confirmCheckin(ci, root) {
+  function done() {
+    ci.history.push({ due: ci.nextDue, confirmedTs: Date.now(), missed: false });
+    if (ci.mode === 'once') ci.active = false;
+    ci.nextDue = computeNextDue(ci);
+    save();
+    toast('✅ Checked in — watchers notified you\u2019re OK');
+    if (root) renderCiContent(root);
+  }
+  if (ci.codeWord) {
+    var box = el('div');
+    box.appendChild(el('p', null, 'Enter the code word to confirm:'));
+    var inp = document.createElement('input');
+    inp.type = 'text';
+    box.appendChild(inp);
+    var go = el('button', 'btn primary', 'Confirm');
+    go.addEventListener('click', function () {
+      if (inp.value.trim().toUpperCase() === ci.codeWord) {
+        $('modal').classList.add('hidden');
+        done();
+      } else {
+        toast('Wrong code word', true);
+      }
+    });
+    box.appendChild(go);
+    showModal('Code word', box);
+  } else {
+    done();
+  }
+}
+function renderCiFollowing(root) {
+  var u = currentUser();
+  var following = state.checkins.filter(function (c) {
+    return c.active && c.forEmail !== u.email && watcherEmails(c).indexOf(u.email) >= 0;
+  });
+  if (!following.length) {
+    root.appendChild(el('div', 'empty', 'You\u2019re not watching anyone\u2019s check-ins yet. Request one for a neighbour, or be added to a circle.'));
+    return;
+  }
+  following.forEach(function (ci) {
+    var st = checkinState(ci);
+    var d = el('div', 'ci-card');
+    var top = el('div', 'top');
+    top.appendChild(el('span', 'who', ci.forName));
+    top.appendChild(el('span', 'duedot ' + st.cls, st.label));
+    d.appendChild(top);
+    d.appendChild(el('div', 'sub', fmtSchedule(ci) + ' · set up by ' + ci.byName +
+      (ci.safePlace ? ' · safe place: ' + ci.safePlace : '')));
+    var row = el('div', 'row');
+    var ping = el('button', 'btn small ghost2', '🔔 Nudge now');
+    ping.addEventListener('click', function () {
+      toast('🔔 Nudge sent to ' + ci.forName + ' — they\u2019ll be asked to confirm now');
+    });
+    var block = el('button', 'btn small danger', 'Stop check-ins from ' + ci.byName);
+    block.addEventListener('click', function () {
+      state.checkinBlocks.push({ owner: u.email, blocked: ci.byEmail, ts: Date.now() });
+      save();
+      renderCiContent(root);
+      toast(ci.byName.split(' ')[0] + ' can no longer request check-ins from you');
+    });
+    row.appendChild(ping);
+    row.appendChild(block);
+    d.appendChild(row);
+    root.appendChild(d);
+  });
+}
+function renderCiBlocked(root) {
+  var u = currentUser();
+  var blocked = state.checkinBlocks.filter(function (b) { return b.owner === u.email; });
+  if (!blocked.length) {
+    root.appendChild(el('div', 'empty', 'Nobody is blocked. People you block can\u2019t request check-ins from you.'));
+    return;
+  }
+  blocked.forEach(function (b) {
+    var mu = findUser(b.blocked);
+    var d = el('div', 'ci-card');
+    var top = el('div', 'top');
+    top.appendChild(el('span', 'who', '🚫 ' + (mu ? mu.name : b.blocked)));
+    top.appendChild(el('span', 'duedot wait', 'blocked'));
+    d.appendChild(top);
+    d.appendChild(el('div', 'sub', 'Blocked ' + fmtDT(b.ts) + ' — they cannot request check-ins from you.'));
+    var un = el('button', 'btn small ghost2', 'Unblock');
+    un.addEventListener('click', function () {
+      var i = state.checkinBlocks.indexOf(b);
+      if (i >= 0) state.checkinBlocks.splice(i, 1);
+      save();
+      renderCiContent(root);
+    });
+    d.appendChild(un);
+    root.appendChild(d);
+  });
+}
+function renderCiHistory(root) {
+  var u = currentUser();
+  var rows = [];
+  state.checkins.forEach(function (ci) {
+    if (ci.forEmail !== u.email && watcherEmails(ci).indexOf(u.email) < 0) return;
+    ci.history.forEach(function (h) {
+      rows.push({ ci: ci, h: h });
+    });
+  });
+  rows.sort(function (a, b) { return (b.h.confirmedTs || b.h.due) - (a.h.confirmedTs || a.h.due); });
+  if (!rows.length) {
+    root.appendChild(el('div', 'empty', 'No check-in history yet.'));
+    return;
+  }
+  rows.slice(0, 20).forEach(function (r) {
+    var d = el('div', 'ci-card');
+    var top = el('div', 'top');
+    top.appendChild(el('span', 'who', (r.ci.forEmail === u.email ? 'You' : r.ci.forName)));
+    top.appendChild(el('span', 'duedot ' + (r.h.missed ? 'miss' : 'ok'), r.h.missed ? 'MISSED' : 'checked in'));
+    d.appendChild(top);
+    d.appendChild(el('div', 'sub', 'Due ' + fmtDT(r.h.due) +
+      (r.h.confirmedTs ? ' · confirmed ' + fmtTime(r.h.confirmedTs) : ' · watchers got the location') +
+      (r.ci.safePlace ? ' · ' + r.ci.safePlace : '')));
+    root.appendChild(d);
+  });
+}
+function checkinTick() {
+  var changed = false;
+  state.checkins.forEach(function (ci) {
+    if (!ci.active || !ci.nextDue) return;
+    var grace = (ci.graceMin || 15) * 60000;
+    if (Date.now() > ci.nextDue + grace) {
+      ci.history.push({ due: ci.nextDue, confirmedTs: 0, missed: true });
+      state.alarms.push({
+        id: uid(), by: ci.forEmail, byName: ci.forName, ts: Date.now(),
+        loc: 'missed check-in · ' + (ci.safePlace || 'location shared'),
+        lat: ci.safeLat || (lastFix ? lastFix.lat : null),
+        lng: ci.safeLng || (lastFix ? lastFix.lng : null),
+        ack: false, kind: 'checkin', ciId: ci.id
+      });
+      state.liveShares.push({
+        id: uid(), by: ci.forEmail, byName: ci.forName, ts: Date.now(),
+        audience: { type: 'member', memberEmail: watcherEmails(ci)[0], label: 'watchers (missed check-in)' },
+        until: Date.now() + 3600000, sos: true, active: true, path: []
+      });
+      if (ci.mode === 'once') ci.active = false;
+      ci.nextDue = computeNextDue(ci);
+      changed = true;
+    }
+  });
+  if (changed) {
+    save();
+    checkAlarms();
+    if (currentTab === 'dash' && currentUser() && (currentUser().role === 'guard' || currentUser().role === 'admin')) renderDash();
+  }
+}
+
+/* ================= SOS contacts (settings) ================= */
+function renderSosContacts() {
+  var u = currentUser();
+  var box = $('sosBox');
+  if (!box) return;
+  box.innerHTML = '';
+  var card = el('div', 'card');
+  card.appendChild(el('h3', null, '🆘 SOS contacts'));
+  card.appendChild(el('p', 'muted small', 'Trusted people alerted with your location on a missed check-in. Used by Check-in → SOS contacts.'));
+  var list = state.sosContacts[u.email] || [];
+  if (!list.length) {
+    card.appendChild(el('div', 'empty', 'No SOS contacts yet.'));
+  }
+  list.forEach(function (em) {
+    var mu = findUser(em);
+    var row = el('div', 'user-row');
+    row.appendChild(el('span', null, (mu ? mu.name : em) + (mu ? ' · ' + mu.role : '')));
+    var rm = el('button', 'btn small ghost2', 'Remove');
+    rm.addEventListener('click', function () {
+      var arr = state.sosContacts[u.email];
+      arr.splice(arr.indexOf(em), 1);
+      save();
+      renderSosContacts();
+    });
+    row.appendChild(rm);
+    card.appendChild(row);
+  });
+  var sel = document.createElement('select');
+  var opt0 = document.createElement('option');
+  opt0.value = ''; opt0.textContent = 'Add a contact…';
+  sel.appendChild(opt0);
+  state.users.forEach(function (x) {
+    if (x.email === u.email || list.indexOf(x.email) >= 0) return;
+    var o = document.createElement('option');
+    o.value = x.email; o.textContent = x.name + ' (' + x.role + ')';
+    sel.appendChild(o);
+  });
+  sel.addEventListener('change', function () {
+    if (!sel.value) return;
+    if (!state.sosContacts[u.email]) state.sosContacts[u.email] = [];
+    state.sosContacts[u.email].push(sel.value);
+    save();
+    renderSosContacts();
+    toast('SOS contact added');
+  });
+  card.appendChild(sel);
+  box.appendChild(card);
+}
+
+/* ================= profile activity (resident) ================= */
+function showMyReports() {
+  var u = currentUser();
+  var box = el('div');
+  var mine = state.reports.filter(function (r) { return r.by === u.email; })
+    .sort(function (a, b) { return b.ts - a.ts; });
+  if (!mine.length) {
+    box.appendChild(el('div', 'empty', 'You haven\u2019t posted any reports yet.'));
+  }
+  mine.forEach(function (r) {
+    var d = el('div', 'report-item');
+    d.appendChild(el('div', 'report-top', ''));
+    var t = el('div', 'report-top');
+    t.appendChild(el('span', 'report-cat', r.cat));
+    t.appendChild(el('span', 'report-time', fmtDT(r.ts)));
+    d.appendChild(t);
+    d.appendChild(el('div', 'report-body', r.text));
+    d.appendChild(el('div', 'report-foot',
+      el('span', 'vote on-up', '👍 ' + r.up.length) ));
+    var dv = el('span', 'vote on-down', '👎 ' + r.down.length);
+    d.appendChild(dv);
+    var st = r.up.length - r.down.length >= 2;
+    d.appendChild(el('span', 'chip ' + (st ? 'ok' : 'info'), st ? 'verified' : 'pending review'));
+    box.appendChild(d);
+  });
+  showModal('My reports', box);
+}
+function showMySos() {
+  var u = currentUser();
+  var box = el('div');
+  var mine = state.alarms.filter(function (a) { return a.by === u.email; })
+    .sort(function (a, b) { return b.ts - a.ts; });
+  if (!mine.length) {
+    box.appendChild(el('div', 'empty', 'No SOS events. Stay safe!'));
+  }
+  mine.forEach(function (a) {
+    var d = el('div', 'ci-card');
+    var top = el('div', 'top');
+    top.appendChild(el('span', 'who', a.kind === 'checkin' ? 'Missed check-in alert' : '🚨 SOS'));
+    top.appendChild(el('span', 'duedot ' + (a.ack ? 'ok' : 'miss'), a.ack ? 'resolved' : 'active'));
+    d.appendChild(top);
+    d.appendChild(el('div', 'sub', fmtDT(a.ts) + ' · ' + a.loc + (a.ackBy ? ' · handled by ' + a.ackBy : '')));
+    box.appendChild(d);
+  });
+  showModal('My SOS history', box);
+}
+
 /* ================= boot ================= */
 loadState();
 window.addEventListener('error', function (e) {
   toast('Error: ' + (e.message || 'unknown'), true);
 });
+if (!state.demoSeeded) {
+  loadDemoActivity();
+  state.demoSeeded = true;
+  save();
+}
 if (state.session) {
   enterApp();
 } else {

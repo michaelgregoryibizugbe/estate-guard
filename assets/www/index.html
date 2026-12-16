@@ -132,29 +132,23 @@
           <option value="mine">Mine</option>
         </select>
       </div>
-      <div id="mapWrap" class="map-wrap"><div id="map"></div></div>
+      <div id="mapWrap" class="map-wrap hidden"><div id="map"></div></div>
+      <div id="radarWrap" class="map-wrap hidden">
+        <div id="radarMap"></div>
+        <div id="radarLegend" class="radar-legend"></div>
+      </div>
       <div class="row seg2" id="histToggle">
         <button data-v="list" class="segbtn active">📋 List</button>
         <button data-v="map" class="segbtn">🗺️ Map</button>
+        <button data-v="live" class="segbtn">📡 Live radar</button>
       </div>
+      <div id="liveStatus" class="livestatus hidden"></div>
       <div id="histList"></div>
     </div>
   </main>
 
-  <main id="viewChat" class="view hidden">
-    <div class="chat-card">
-      <div class="chat-head">🏘️ Residents Forum</div>
-      <div id="chatList" class="chat-list"></div>
-      <div class="chat-tools">
-        <button id="btnRecAudio" class="tool">🎤</button>
-        <button id="btnRecVideo" class="tool">🎥</button>
-        <button id="btnAttach" class="tool">📎</button>
-        <input type="file" id="fileInput" class="hidden">
-        <input id="chatInput" type="text" placeholder="Message the community…">
-        <button id="btnSend" class="btn primary small">Send</button>
-      </div>
-      <div id="recStatus" class="rec-status hidden"></div>
-    </div>
+  <main id="viewNetwork" class="view hidden">
+    <div id="netRoot"></div>
   </main>
 
   <main id="viewAlerts" class="view hidden">
@@ -185,6 +179,7 @@
       <div id="userListBox"></div>
     </div>
     <div id="adminQrBox"></div>
+    <div id="sosBox"></div>
     <div class="card">
       <h3>Data</h3>
       <div class="row">
@@ -200,10 +195,10 @@
   </main>
 
   <nav class="tabbar">
-    <button class="tab active" data-tab="dash"><span class="ticon">🏠</span><span>Dashboard</span></button>
+    <button class="tab active" data-tab="dash"><span class="ticon">🏠</span><span>Home</span></button>
     <button class="tab" data-tab="patrol"><span class="ticon">📷</span><span>Patrol</span></button>
     <button class="tab" data-tab="history"><span class="ticon">🕘</span><span>History</span></button>
-    <button class="tab" data-tab="chat"><span class="ticon">💬</span><span>Chat</span></button>
+    <button class="tab" data-tab="network"><span class="ticon">🌐</span><span>Network</span></button>
     <button class="tab" data-tab="alerts"><span class="ticon">📢</span><span>Alerts</span><span id="alertBadge" class="tabbadge hidden"></span></button>
     <button class="tab" data-tab="settings"><span class="ticon">⚙️</span><span>Settings</span></button>
   </nav>
