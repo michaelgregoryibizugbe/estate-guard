@@ -112,7 +112,7 @@ function defaultGroups() {
 }
 
 function seedState() {
-  return {
+  var s = {
     users: [
       { id: 'u-admin', name: 'Admin', email: 'admin@estate.demo', role: 'admin', bioEnabled: true, active: true },
       { id: 'u-james', name: 'James Lim', email: 'james@estate.demo', role: 'guard', bioEnabled: true, active: true },
@@ -142,45 +142,115 @@ function seedState() {
     registeredBio: [],
     demoSeeded: false
   };
+  return s;
 }
-var state = null;
-function loadState() {
-  try {
-    var raw = localStorage.getItem(STATE_KEY);
-    state = raw ? JSON.parse(raw) : null;
-  } catch (e) { state = null; }
-  if (!state || !state.users) state = seedState();
+
+/* ================= schema migrations =================
+ * Bump SCHEMA_VERSION and add a step in MIGRATIONS whenever the state
+ * shape changes. On boot, every stored state is upgraded in order:
+ *   v1 = first release (users/scans/alarms/messages only)
+ *   v2 = network, reports, live shares, check-ins, SOS contacts
+ *   v3 = hardened defaults + demo seed flag (current)
+ * Old states are backed up under <STATE_KEY>.backup.<version> first.
+ */
+var SCHEMA_VERSION = 3;
+
+function ensureCoreArrays(s) {
   ['scans', 'alarms', 'messages', 'users', 'areaAlerts', 'dutyLog', 'groups', 'reports',
    'liveShares', 'checkins', 'checkinBlocks'].forEach(function (k) {
-    if (!Array.isArray(state[k])) state[k] = [];
+    if (!Array.isArray(s[k])) s[k] = [];
   });
-  if (!state.sosContacts || typeof state.sosContacts !== 'object') state.sosContacts = {};
-  if (!Array.isArray(state.mapNews)) state.mapNews = [];
-  state.messages.forEach(function (m) { if (!m.groupId) m.groupId = 'g-estate'; });
-  if (!Array.isArray(state.checkpoints) || !state.checkpoints.length) {
-    state.checkpoints = JSON.parse(JSON.stringify(DEFAULT_CHECKPOINTS));
+  if (!s.sosContacts || typeof s.sosContacts !== 'object') s.sosContacts = {};
+  if (!Array.isArray(s.mapNews)) s.mapNews = [];
+  if (!s.dutyStatus || typeof s.dutyStatus !== 'object') s.dutyStatus = {};
+  if (!s.alertsSeen || typeof s.alertsSeen !== 'object') s.alertsSeen = {};
+  if (!Array.isArray(s.checkpoints) || !s.checkpoints.length) {
+    s.checkpoints = JSON.parse(JSON.stringify(DEFAULT_CHECKPOINTS));
   }
-  if (!state.dutyStatus || typeof state.dutyStatus !== 'object') state.dutyStatus = {};
-  if (!state.alertsSeen || typeof state.alertsSeen !== 'object') state.alertsSeen = {};
-  [['u-sam', 'Sam Okafor', 'sam@estate.demo', 'guard'],
-   ['u-raj', 'Raj Nair', 'raj@estate.demo', 'resident'],
-   ['u-sara', 'Sara Osei', 'sara@estate.demo', 'resident']].forEach(function (x) {
-    if (!findUser(x[2])) {
-      state.users.push({ id: x[0], name: x[1], email: x[2], role: x[3], bioEnabled: false, active: true });
-    }
-  });
-  if (!state.groups.length) state.groups = defaultGroups();
-  var gEstate = null;
-  state.groups.forEach(function (g) { if (g.id === 'g-estate') gEstate = g; });
-  if (!gEstate) {
-    state.groups.unshift(defaultGroups()[0]);
-  } else {
-    ['sam@estate.demo', 'raj@estate.demo', 'sara@estate.demo'].forEach(function (em) {
-      if (gEstate.members.indexOf(em) < 0) gEstate.members.push(em);
+  if (typeof s.demoSeeded !== 'boolean') s.demoSeeded = false;
+  if (!s.registeredBio || typeof s.registeredBio !== 'object') s.registeredBio = [];
+  if (s.cloudSyncedAt === undefined) s.cloudSyncedAt = null;
+}
+
+var MIGRATIONS = {
+  1: function (s) { /* v1 -> v2: introduce network, reports, live shares, check-ins */
+    ensureCoreArrays(s);
+    [['u-sam', 'Sam Okafor', 'sam@estate.demo', 'guard'],
+     ['u-raj', 'Raj Nair', 'raj@estate.demo', 'resident'],
+     ['u-sara', 'Sara Osei', 'sara@estate.demo', 'resident']].forEach(function (x) {
+      if (!findUserIn(s, x[2])) {
+        s.users.push({ id: x[0], name: x[1], email: x[2], role: x[3], bioEnabled: false, active: true });
+      }
     });
+    if (!s.groups.length) s.groups = defaultGroups();
+    var gEstate = null;
+    s.groups.forEach(function (g) { if (g.id === 'g-estate') gEstate = g; });
+    if (!gEstate) {
+      s.groups.unshift(defaultGroups()[0]);
+    } else {
+      ['sam@estate.demo', 'raj@estate.demo', 'sara@estate.demo'].forEach(function (em) {
+        if (gEstate.members.indexOf(em) < 0) gEstate.members.push(em);
+      });
+    }
+    s.messages.forEach(function (m) { if (!m.groupId) m.groupId = 'g-estate'; });
+    if (!s.sosContacts['priya@estate.demo']) s.sosContacts['priya@estate.demo'] = ['raj@estate.demo'];
+    if (!s.sosContacts['wei@estate.demo']) s.sosContacts['wei@estate.demo'] = ['priya@estate.demo'];
+  },
+  2: function (s) { /* v2 -> v3: re-run hardening (catches partial states) */
+    ensureCoreArrays(s);
+    s.users.forEach(function (u) {
+      if (u.active === undefined) u.active = true;
+      if (u.bioEnabled === undefined) u.bioEnabled = false;
+    });
+    s.checkpoints.forEach(function (cp) { if (cp.active === undefined) cp.active = true; });
   }
-  if (!state.sosContacts['priya@estate.demo']) state.sosContacts['priya@estate.demo'] = ['raj@estate.demo'];
-  if (!state.sosContacts['wei@estate.demo']) state.sosContacts['wei@estate.demo'] = ['priya@estate.demo'];
+};
+
+function findUserIn(s, email) {
+  email = (email || '').trim().toLowerCase();
+  for (var i = 0; i < s.users.length; i++) {
+    if (s.users[i].email.toLowerCase() === email) return s.users[i];
+  }
+  return null;
+}
+
+function runMigrations(s) {
+  if (!s || typeof s !== 'object') return null;
+  if (!s.users) return null;
+  if (typeof s.version !== 'number') s.version = 1;
+  var from = s.version;
+  while (s.version < SCHEMA_VERSION) {
+    var step = MIGRATIONS[s.version];
+    if (!step) break;
+    step(s);
+    s.version += 1;
+  }
+  ensureCoreArrays(s);
+  if (from !== s.version && s.session === undefined) s.session = null;
+  return s;
+}
+
+var state = null;
+function loadState() {
+  var raw = null;
+  try {
+    raw = localStorage.getItem(STATE_KEY);
+  } catch (e) { raw = null; }
+  var parsed = null;
+  if (raw) {
+    try {
+      parsed = JSON.parse(raw);
+      try {
+        localStorage.setItem(STATE_KEY + '.backup.' + (parsed.version || 1), raw);
+      } catch (e2) {}
+    } catch (e) { parsed = null; }
+  }
+  state = parsed ? runMigrations(parsed) : null;
+  if (!state) {
+    state = seedState();
+    state.version = SCHEMA_VERSION;
+    save();
+  }
 }
 function save() {
   try {
@@ -1556,9 +1626,10 @@ function renderSettings() {
   }
   renderSosContacts();
 
-  $('syncInfo').textContent = state.cloudSyncedAt
+  var schemaLine = ' · data schema v' + state.version;
+  $('syncInfo').textContent = (state.cloudSyncedAt
     ? 'Last sync: ' + fmtDT(state.cloudSyncedAt) + ' · ' + state.scans.length + ' location records stored'
-    : 'Not synced yet · ' + state.scans.length + ' location records stored locally';
+    : 'Not synced yet · ' + state.scans.length + ' location records stored locally') + schemaLine;
 
   var ub = $('userListBox');
   ub.innerHTML = '';
@@ -1627,7 +1698,14 @@ $('btnReset').addEventListener('click', function () {
   box.appendChild(el('p', null, 'This erases all demo data on this device and restores the starter accounts. Continue?'));
   var b = el('button', 'btn danger', 'Yes, reset everything');
   b.addEventListener('click', function () {
-    try { localStorage.removeItem(STATE_KEY); } catch (e) {}
+    try {
+      var kill = [];
+      for (var i = 0; i < localStorage.length; i++) {
+        var k = localStorage.key(i);
+        if (k && k.indexOf(STATE_KEY) === 0) kill.push(k);
+      }
+      kill.forEach(function (k) { localStorage.removeItem(k); });
+    } catch (e) {}
     idbClear().catch(function () {}).then(function () { location.reload(); });
   });
   box.appendChild(b);

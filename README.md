@@ -74,3 +74,26 @@ apksigner sign --ks <keystore> --out EstateGuard.apk aligned.apk
   simulated hold-to-verify. Production hardening (real API, Firebase/Supabase sync,
   Google Maps, WebAuthn) is the next phase.
 - Map tiles load from OpenStreetMap when the device is online; everything else works offline.
+
+## 🔁 Versioning & upgrades
+
+**Data schema migrations.** The app stores its state with a `version` field. On every boot,
+`loadState()` runs the state through `MIGRATIONS` in order until it reaches `SCHEMA_VERSION`
+(see `assets/www/app.js`, "schema migrations" section). Old states are backed up under
+`eg_state_v1.backup.<version>` before upgrading. When you change the data shape:
+
+1. Bump `SCHEMA_VERSION` by 1.
+2. Add `MIGRATIONS[<oldVersion>] = function (s) { ...transform s... };`
+3. Never mutate defaults destructively — migrate user data in place.
+
+The schema version is visible in Settings → Cloud sync ("data schema vN").
+
+**APK upgrades.** `demo.keystore` in the repo root signs every build, so new APKs install as
+upgrades over old ones without uninstalling. ⚠️ It is a demo-only keystore (password committed
+too) — fine for investor demos, never do this with a production key.
+
+| Build | versionCode | Schema | Notes |
+|---|---|---|---|
+| 1.0-demo | 1 | — | First release |
+| 1.1-demo | 2 | — | QR admin, area alerts |
+| 1.2-demo | 3 | v3 | Radar, Network, check-ins; schema migrations introduced |
