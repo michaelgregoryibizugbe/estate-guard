@@ -202,9 +202,10 @@ function seedState() {
  *   v7 = app preferences + real-time alerts permission
  *   v8 = estate rules + official security notices
  *   v9 = re-centred on the real estate address (Lekki)
+ *   v10 = map news geolocated around the estate + Lekki copy (current)
  * Old states are backed up under <STATE_KEY>.backup.<version> first.
  */
-var SCHEMA_VERSION = 9;
+var SCHEMA_VERSION = 10;
 
 var DEFAULT_PREFS = {
   tapMapReport: true,
@@ -322,6 +323,24 @@ var MIGRATIONS = {
     (s.liveShares || []).forEach(shift);
     (s.checkins || []).forEach(shift);
     (s.checkpoints || []).forEach(shift);
+  },
+  9: function (s) { /* v9 -> v10: geolocate map news around the estate + Lekki street copy */
+    var NEWS_POS = [
+      [6.44780, 3.54400], [6.44420, 3.54900], [6.44590, 3.54700],
+      [6.44850, 3.55100], [6.44380, 3.54520]
+    ];
+    (s.mapNews || []).forEach(function (n, i) {
+      if (n.lat === undefined || n.lat === null) {
+        var p = NEWS_POS[i % NEWS_POS.length];
+        n.lat = p[0]; n.lng = p[1];
+      }
+      if (typeof n.title === 'string') n.title = n.title.replace(/Greenview Ave/g, 'Orchid Hotel Road');
+      if (typeof n.body === 'string') n.body = n.body.replace(/Greenview Ave/g, 'Orchid Hotel Road').replace(/\bLTA\b/g, 'LASTMA');
+    });
+    (s.areaAlerts || []).forEach(function (a) {
+      if (typeof a.title === 'string') a.title = a.title.replace(/Greenview Ave/g, 'Orchid Hotel Road');
+      if (typeof a.body === 'string') a.body = a.body.replace(/Greenview Ave/g, 'Orchid Hotel Road').replace(/\bLTA\b/g, 'LASTMA');
+    });
   }
 };
 
@@ -1383,11 +1402,24 @@ function drawMapMarkers() {
   if (line.length > 1) {
     L.polyline(line, { color: '#3b82f6', weight: 3, opacity: 0.6, dashArray: '6 6' }).addTo(mapLayer);
   }
+  L.circle([ESTATE.lat, ESTATE.lng], {
+    radius: 170, color: '#a3e635', weight: 2, dashArray: '6 8', fill: false, opacity: 0.55
+  }).bindTooltip('Harmony Haven Estate — 3B Elder Nwuba St, off Orchid Hotel Road, Lekki').addTo(mapLayer);
+  if (state.prefs.showPlaces !== false) {
+    var NEWS_ICO = { Traffic: '🚦', Roads: '🚧', Utilities: '💧', Safety: '🚨', Community: '🛍' };
+    state.mapNews.forEach(function (n) {
+      if (typeof n.lat !== 'number' || typeof n.lng !== 'number') return;
+      var ico = NEWS_ICO[n.cat] || '📌';
+      L.marker([n.lat, n.lng], {
+        icon: L.divIcon({ className: '', html: '<div class="newspin">' + ico + '</div>', iconSize: [30, 30], iconAnchor: [15, 15] })
+      }).bindPopup('<b>' + esc(n.title) + '</b><br>' + esc(n.src || '') + (n.dist ? ' · ' + esc(n.dist) : '') + '<br>' + fmtDT(n.ts)).addTo(mapLayer);
+    });
+  }
   mapLayer.addTo(leafletMap);
   if (line.length) {
     leafletMap.fitBounds(line, { padding: [30, 30], maxZoom: 18 });
   } else {
-    leafletMap.setView([ESTATE.lat, ESTATE.lng], 17);
+    leafletMap.setView([ESTATE.lat, ESTATE.lng], 16);
   }
 }
 
@@ -2195,14 +2227,16 @@ function loadDemoActivity() {
   state.reports.push(
     { id: uid(), by: 'wei@estate.demo', byName: 'Wei Ming', cat: 'Suspicious', text: 'Two men trying car doors in Car Park B2 around 10pm. Described as hoodies, left in a white van.', lat: 6.44530, lng: 3.54650, ts: dayTs(5), up: ['priya@estate.demo', 'sara@estate.demo', 'raj@estate.demo'], down: [], photoId: null, dist: '200m' },
     { id: uid(), by: 'sara@estate.demo', byName: 'Sara Osei', cat: 'Noise', text: 'Loud renovation noise from Blk 8 unit 03 after 10pm — past the permitted hours.', lat: 6.44570, lng: 3.54820, ts: dayTs(2), up: ['wei@estate.demo'], down: [], photoId: null, dist: '150m' },
-    { id: uid(), by: 'raj@estate.demo', byName: 'Raj Nair', cat: 'Traffic', text: 'Illegal parking at the main gate again — blocking one lane during school hours.', lat: 6.44670, lng: 3.54620, ts: dayTs(1), up: ['priya@estate.demo'], down: ['sara@estate.demo'], photoId: null, dist: 'at gate' }
+    { id: uid(), by: 'raj@estate.demo', byName: 'Raj Nair', cat: 'Traffic', text: 'Illegal parking at the main gate again — blocking one lane during school hours.', lat: 6.44670, lng: 3.54620, ts: dayTs(1), up: ['priya@estate.demo'], down: ['sara@estate.demo'], photoId: null, dist: 'at gate' },
+    { id: uid(), by: 'sara@estate.demo', byName: 'Sara Osei', cat: 'Infrastructure', text: 'Broken-down truck blocking the Orchid Hotel Road turning by the junction — traffic building up towards the expressway.', lat: 6.44760, lng: 3.54430, ts: dayTs(0.4), up: ['wei@estate.demo'], down: [], photoId: null, dist: '450m' },
+    { id: uid(), by: 'priya@estate.demo', byName: 'Priya Nair', cat: 'Infrastructure', text: 'Streetlight out along Elder Nwuba St between the gate and Block A — very dark after 10pm gate closure.', lat: 6.44640, lng: 3.54740, ts: dayTs(0.8), up: ['raj@estate.demo', 'wei@estate.demo'], down: [], photoId: null, dist: 'in estate' }
   );
   state.mapNews.push(
-    { id: uid(), cat: 'Traffic', title: 'Slow traffic on Lekki - Epe Expressway towards the estate gate', body: 'Queue building up from the Orchid Hotel Road junction after a stalled vehicle. Expect 10–15 min delay.', src: 'Live traffic feed', dist: '400m', ts: dayTs(0.3) },
-    { id: uid(), cat: 'Roads', title: 'Roadworks: lane closure on Orchid Hotel Road (Elder Nwuba St junction)', body: 'Roadworks 9am–5pm for the next 3 days. Single-lane traffic.', src: 'LASTMA updates', dist: '600m', ts: dayTs(1.2) },
-    { id: uid(), cat: 'Utilities', title: 'Planned water maintenance tonight 11pm–3am', body: 'Lagos Water Corporation maintenance in the estate zone. Supply may be intermittent.', src: 'Lagos Water Corp', dist: 'in estate', ts: dayTs(2.4) },
-    { id: uid(), cat: 'Safety', title: 'Police advisory: rise in carpark thefts nearby', body: 'Neighbourhood police centre reports a spike in the wider district. Lock up and report suspicious activity.', src: 'Neighbourhood police', dist: '1.2km', ts: dayTs(3) },
-    { id: uid(), cat: 'Community', title: 'Weekend market at the Orchid Hotel Road plaza', body: 'Every Saturday 8am–2pm, 5 minutes walk from the estate.', src: 'Community board', dist: '500m', ts: dayTs(4) }
+    { id: uid(), cat: 'Traffic', title: 'Slow traffic on Lekki - Epe Expressway towards the estate gate', body: 'Queue building up from the Orchid Hotel Road junction after a stalled vehicle. Expect 10–15 min delay.', src: 'Live traffic feed', dist: '400m', lat: 6.44780, lng: 3.54400, ts: dayTs(0.3) },
+    { id: uid(), cat: 'Roads', title: 'Roadworks: lane closure on Orchid Hotel Road (Elder Nwuba St junction)', body: 'Roadworks 9am–5pm for the next 3 days. Single-lane traffic.', src: 'LASTMA updates', dist: '600m', lat: 6.44420, lng: 3.54900, ts: dayTs(1.2) },
+    { id: uid(), cat: 'Utilities', title: 'Planned water maintenance tonight 11pm–3am', body: 'Lagos Water Corporation maintenance in the estate zone. Supply may be intermittent.', src: 'Lagos Water Corp', dist: 'in estate', lat: 6.44590, lng: 3.54700, ts: dayTs(2.4) },
+    { id: uid(), cat: 'Safety', title: 'Police advisory: rise in carpark thefts nearby', body: 'Neighbourhood police centre reports a spike in the wider district. Lock up and report suspicious activity.', src: 'Neighbourhood police', dist: '1.2km', lat: 6.44850, lng: 3.55100, ts: dayTs(3) },
+    { id: uid(), cat: 'Community', title: 'Weekend market at the Orchid Hotel Road plaza', body: 'Every Saturday 8am–2pm, 5 minutes walk from the estate.', src: 'Community board', dist: '500m', lat: 6.44380, lng: 3.54520, ts: dayTs(4) }
   );
   state.checkins.push({
     id: uid(), forEmail: 'priya@estate.demo', forName: 'Priya Nair',
@@ -2225,8 +2259,8 @@ function loadDemoActivity() {
     });
   }
   state.areaAlerts.push(
-    { id: uid(), ts: dayTs(20), title: 'Police advisory: rise in carpark thefts nearby', body: 'Neighbourhood police report break-ins at carparks along Greenview Ave over the past week. Lock up and report suspicious activity to the guard house.', sev: 'warning', by: 'admin@estate.demo', byName: 'Admin' },
-    { id: uid(), ts: dayTs(9), title: 'Roadworks on Greenview Ave (next 3 days)', body: 'LTA roadworks between Blk 12 and Blk 18, 9am–5pm. Expect slight delays at the main gate.', sev: 'info', by: 'admin@estate.demo', byName: 'Admin' },
+    { id: uid(), ts: dayTs(20), title: 'Police advisory: rise in carpark thefts nearby', body: 'Neighbourhood police report break-ins at carparks along Orchid Hotel Road over the past week. Lock up and report suspicious activity to the guard house.', sev: 'warning', by: 'admin@estate.demo', byName: 'Admin' },
+    { id: uid(), ts: dayTs(9), title: 'Roadworks on Orchid Hotel Road (next 3 days)', body: 'Roadworks between the Elder Nwuba St junction and the expressway, 9am–5pm. Expect slight delays at the main gate.', sev: 'info', by: 'admin@estate.demo', byName: 'Admin' },
     { id: uid(), ts: dayTs(2), title: 'Suspicious person spotted near playground (11pm)', body: 'Resident tip: man loitering near the playground around 11pm last night. Night shift guards to pay extra attention to CP5 zone.', sev: 'critical', by: 'admin@estate.demo', byName: 'Admin' }
   );
   state.dutyStatus['james@estate.demo'] = true;
