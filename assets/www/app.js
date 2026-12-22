@@ -98,7 +98,39 @@ function idbClear() {
 
 /* ================= state ================= */
 var STATE_KEY = 'eg_state_v1';
-var ESTATE = { lat: 1.33430, lng: 103.88750, name: 'Greenview Estate' };
+var ESTATE = { lat: 6.4541, lng: 3.3947, name: 'Harmony Haven Estate', full: 'Harmony Haven Estate, Orchid Rd',
+  hotline: ['0806 483 9584', '0802 304 4753', '0812 319 5415'],
+  assoc: 'Harmony Haven Residents Association', tagline: 'Drive slow. Live safe. Obey the rules.' };
+
+var DEFAULT_RULES = [
+  { id: 'rule-1', text: 'Speed limit is 20 km/h. Drive slowly, children at play.', hi: ['20 km/h'] },
+  { id: 'rule-2', text: 'Gate closes by 10 p.m and opens by 6 a.m.', hi: ['10 p.m', '6 a.m'] },
+  { id: 'rule-3', text: 'No unauthorised parking within the estate premises. Fine: N50K', hi: ['N50K'] },
+  { id: 'rule-4', text: 'No hawking. No loitering. No thoroughfare within the estate.', hi: [] },
+  { id: 'rule-5', text: 'No selling of drugs or harmful substances within the estate.', hi: [] },
+  { id: 'rule-6', text: 'No dumping of refuse. Use the approved bins only.', hi: [] },
+  { id: 'rule-7', text: 'Commercial okada and tricycles are strictly not allowed.', hi: [] },
+  { id: 'rule-8', text: 'Residents must always pay their estate dues on time.', hi: [] },
+  { id: 'rule-9', text: 'Quiet hours are 11 p.m to 6 a.m. No hooting or loud music.', hi: ['11 p.m to 6 a.m'] },
+  { id: 'rule-10', text: 'Report any suspicious activity to the estate security.', hi: [] }
+];
+
+function defaultNotices() {
+  var d = new Date(Date.now() + 2 * 86400000);
+  var mon = ['January','February','March','April','May','June','July','August','September','October','November','December'][d.getMonth()];
+  var start = d.getDate() + suffixDay(d.getDate()) + ' ' + mon + ', ' + d.getFullYear();
+  return [{
+    id: 'notice-1', ts: Date.now(), by: 'admin@estate.demo', byName: 'Estate Security', active: true,
+    to: 'All Residents, Visitors and Road Users',
+    subject: 'Closure of Olugborogan Access Road',
+    start: start, window: '12:00 AM to 6:00 AM',
+    body: 'Following recent security attacks, the Olugborogan access road will be closed daily from 12:00 AM to 6:00 AM, with all entry and exit through the main entrance on Orchid Road.'
+  }];
+}
+function suffixDay(n) {
+  if (n % 100 >= 11 && n % 100 <= 13) return 'th';
+  return n % 10 === 1 ? 'st' : n % 10 === 2 ? 'nd' : n % 10 === 3 ? 'rd' : 'th';
+}
 
 var DEFAULT_CHECKPOINTS = [
   { id: 'ESTATE-CP1', name: 'Main Gate',       lat: 1.33510, lng: 103.88690 },
@@ -113,8 +145,8 @@ function CPS() { return state.checkpoints; }
 
 function defaultGroups() {
   return [
-    { id: 'g-estate', kind: 'estate', name: 'Greenview Estate', code: 'GV-EST1', desc: 'Everyone in the estate — all residents, guards and management.', members: ['admin@estate.demo', 'james@estate.demo', 'sam@estate.demo', 'priya@estate.demo', 'wei@estate.demo', 'raj@estate.demo', 'sara@estate.demo'], createdBy: 'admin@estate.demo' },
-    { id: 'g-mcst', kind: 'committee', name: 'Greenview MCST', code: 'GV-MCST', desc: 'Estate management committee — decisions, AGM, budgets, works.', members: ['admin@estate.demo', 'priya@estate.demo', 'wei@estate.demo'], createdBy: 'admin@estate.demo' },
+    { id: 'g-estate', kind: 'estate', name: 'Harmony Haven Estate', code: 'HH-EST1', desc: 'Everyone in the estate — all residents, guards and management.', members: ['admin@estate.demo', 'james@estate.demo', 'sam@estate.demo', 'priya@estate.demo', 'wei@estate.demo', 'raj@estate.demo', 'sara@estate.demo'], createdBy: 'admin@estate.demo' },
+    { id: 'g-mcst', kind: 'committee', name: 'Harmony Haven Residents Assoc', code: 'HH-RA', desc: 'Estate management committee — decisions, AGM, budgets, works.', members: ['admin@estate.demo', 'priya@estate.demo', 'wei@estate.demo'], createdBy: 'admin@estate.demo' },
     { id: 'g-nair', kind: 'circle', name: 'Nair Family', code: 'NAIR-1', desc: 'Family & close friends — live location always on.', members: ['priya@estate.demo', 'raj@estate.demo'], createdBy: 'priya@estate.demo' }
   ];
 }
@@ -166,10 +198,11 @@ function seedState() {
  *   v4 = streak/ambassador
  *   v5 = saved report drafts
  *   v6 = followed hashtags
- *   v7 = app preferences + real-time alerts permission (current)
+ *   v7 = app preferences + real-time alerts permission
+ *   v8 = estate rules + official security notices (current)
  * Old states are backed up under <STATE_KEY>.backup.<version> first.
  */
-var SCHEMA_VERSION = 7;
+var SCHEMA_VERSION = 8;
 
 var DEFAULT_PREFS = {
   tapMapReport: true,
@@ -208,6 +241,8 @@ function ensureCoreArrays(s) {
     if (s.prefs[k] === undefined) s.prefs[k] = DEFAULT_PREFS[k];
   });
   if (!s.rtAlerts || typeof s.rtAlerts !== 'object') s.rtAlerts = {};
+  if (!Array.isArray(s.rules) || !s.rules.length) s.rules = JSON.parse(JSON.stringify(DEFAULT_RULES));
+  if (!Array.isArray(s.notices)) s.notices = defaultNotices();
 }
 
 var MIGRATIONS = {
@@ -261,6 +296,14 @@ var MIGRATIONS = {
       if (s.prefs[k] === undefined) s.prefs[k] = DEFAULT_PREFS[k];
     });
     if (!s.rtAlerts || typeof s.rtAlerts !== 'object') s.rtAlerts = {};
+  },
+  7: function (s) { /* v7 -> v8: estate rules + official security notices + Harmony Haven rebrand */
+    if (!Array.isArray(s.rules) || !s.rules.length) s.rules = JSON.parse(JSON.stringify(DEFAULT_RULES));
+    if (!Array.isArray(s.notices)) s.notices = defaultNotices();
+    s.groups.forEach(function (g) {
+      if (g.name === 'Greenview Estate') { g.name = 'Harmony Haven Estate'; g.code = 'HH-EST1'; }
+      if (g.name === 'Greenview MCST') { g.name = 'Harmony Haven Residents Assoc'; g.code = 'HH-RA'; }
+    });
   }
 };
 
@@ -652,6 +695,8 @@ function renderDash() {
   if (!u2) return;
   u = u2;
 
+  renderGateChip(c);
+
   var alarms = activeAlarms();
   if (alarms.length && (u.role === 'guard' || u.role === 'admin')) {
     var st = el('div', 'section-title', 'Active alerts');
@@ -780,6 +825,8 @@ function renderDash() {
 
     renderMapNews(c);
 
+    renderRulesCard(c);
+
     var stat = el('div', 'card');
     stat.appendChild(el('h3', null, 'Estate status'));
     var g = el('div', 'stat-grid');
@@ -805,6 +852,8 @@ function renderDash() {
     go.addEventListener('click', function () { switchTab('patrol'); });
     card.appendChild(go);
     c.appendChild(card);
+
+    renderRulesCard(c);
 
     if (u.role === 'guard') {
       var duty = el('div', 'card');
@@ -2272,6 +2321,8 @@ function renderAlerts() {
   var u = currentUser();
   var cw = $('alertComposeWrap');
   cw.innerHTML = '';
+  renderNoticeComposer(cw);
+  renderNotices();
   if (u.role === 'admin') {
     var card = el('div', 'card alert-form');
     card.appendChild(el('h3', null, 'Post area update'));
@@ -2334,6 +2385,219 @@ $('btnMarkSeen').addEventListener('click', function () {
   renderAlerts();
   toast('All updates marked as read');
 });
+
+/* ================= Harmony Haven: gate, estate rules, official notices ================= */
+function parseWindow(w) {
+  var m = /^\s*(\d{1,2}):(\d{2})\s*(AM|PM)\s+to\s+(\d{1,2}):(\d{2})\s*(AM|PM)\s*$/i.exec(w || '');
+  if (!m) return null;
+  function mins(h, mi, ap) {
+    var H = parseInt(h, 10) % 12;
+    if (ap.toUpperCase() === 'PM') H += 12;
+    return H * 60 + parseInt(mi, 10);
+  }
+  return [mins(m[1], m[2], m[3]), mins(m[4], m[5], m[6])];
+}
+function gateStatus() {
+  var now = new Date();
+  var mins = now.getHours() * 60 + now.getMinutes();
+  var act = state.notices.filter(function (n) { return n.active !== false; });
+  for (var i = 0; i < act.length; i++) {
+    var w = parseWindow(act[i].window);
+    if (!w) continue;
+    var inWin = w[0] <= w[1] ? (mins >= w[0] && mins < w[1]) : (mins >= w[0] || mins < w[1]);
+    if (inWin) return { open: false, label: '⛔ Access restricted', sub: act[i].subject + ' · ' + act[i].window };
+  }
+  if (mins >= 22 * 60 || mins < 6 * 60) return { open: false, label: '🔴 Gate closed', sub: 'Reopens by 6 a.m · Rule 2' };
+  return { open: true, label: '🟢 Gate open', sub: 'Closes by 10 p.m · Rule 2' };
+}
+function renderGateChip(c) {
+  var g = gateStatus();
+  var chip = el('button', 'gate-chip ' + (g.open ? 'open' : 'closed'));
+  chip.appendChild(el('span', 'gc-l', g.label));
+  chip.appendChild(el('span', 'gc-s', g.sub));
+  chip.addEventListener('click', rulesModal);
+  c.appendChild(chip);
+}
+function ruleTextHtml(r) {
+  var t = esc(r.text);
+  (r.hi || []).forEach(function (h) {
+    t = t.split(esc(h)).join('<mark>' + esc(h) + '</mark>');
+  });
+  return t;
+}
+function rulesModal() {
+  var u = currentUser();
+  var box = el('div');
+  var head = el('div', 'rules-head');
+  head.appendChild(el('div', 'rules-logo', '🏠'));
+  var ht = el('div', null);
+  ht.appendChild(el('div', 'rules-t', 'Harmony Haven'));
+  ht.appendChild(el('div', 'rules-s', 'Estate, Orchid Rd'));
+  head.appendChild(ht);
+  head.appendChild(el('div', 'rules-num', String(state.rules.length)));
+  box.appendChild(head);
+  box.appendChild(el('div', 'rules-cap', 'ESTATE RULES — PLEASE OBSERVE AT ALL TIMES'));
+  box.appendChild(el('p', 'rules-sub', 'For residents, visitors, and everyone.'));
+  var list = el('div', 'rules-list');
+  state.rules.forEach(function (r, i) {
+    var row = el('div', 'rule-row');
+    row.appendChild(el('span', 'rule-n', String(i + 1)));
+    var tx = el('span', 'rule-t');
+    tx.innerHTML = ruleTextHtml(r);
+    row.appendChild(tx);
+    if (u.role === 'admin') {
+      var rm = el('button', 'btn small ghost2', '✕');
+      rm.addEventListener('click', function () {
+        state.rules = state.rules.filter(function (x) { return x.id !== r.id; });
+        save();
+        rulesModal();
+        toast('Rule removed');
+      });
+      row.appendChild(rm);
+    }
+    list.appendChild(row);
+  });
+  box.appendChild(list);
+  if (u.role === 'admin') {
+    var addRow = el('div', 'rules-addrow');
+    var inp = document.createElement('input');
+    inp.type = 'text';
+    inp.placeholder = 'New estate rule…';
+    addRow.appendChild(inp);
+    var add = el('button', 'btn small primary', 'Add');
+    add.addEventListener('click', function () {
+      var txt = inp.value.trim();
+      if (txt.length < 5) { toast('Write the rule first', true); return; }
+      state.rules.push({ id: uid(), text: txt, hi: [] });
+      save();
+      rulesModal();
+      renderDash();
+      toast('Rule added');
+    });
+    addRow.appendChild(add);
+    box.appendChild(addRow);
+  }
+  box.appendChild(el('p', 'rules-tag', ESTATE.tagline));
+  var hot = el('div', 'hotline');
+  hot.appendChild(el('div', 'hotline-l', 'ESTATE SECURITY'));
+  hot.appendChild(el('div', 'hotline-n', ESTATE.hotline.join(' · ')));
+  box.appendChild(hot);
+  box.appendChild(el('p', 'rules-by', 'BY ORDER OF ' + ESTATE.assoc.toUpperCase()));
+  showModal('Estate rules', box);
+}
+function renderRulesCard(c) {
+  var card = el('div', 'card rules-card');
+  var head = el('div', 'row between');
+  head.appendChild(el('h3', null, '📜 Estate rules'));
+  var vb = el('button', 'btn small ghost2', 'View all ' + state.rules.length);
+  vb.addEventListener('click', rulesModal);
+  head.appendChild(vb);
+  card.appendChild(head);
+  card.appendChild(el('p', 'muted small', 'Estate rules for residents, visitors, and everyone — please observe at all times.'));
+  var prev = el('div', 'rules-mini');
+  state.rules.slice(0, 3).forEach(function (r, i) {
+    var row = el('div', 'rule-row slim');
+    row.appendChild(el('span', 'rule-n', String(i + 1)));
+    var tx = el('span', 'rule-t');
+    tx.innerHTML = ruleTextHtml(r);
+    row.appendChild(tx);
+    prev.appendChild(row);
+  });
+  card.appendChild(prev);
+  c.appendChild(card);
+}
+function noticeCard(n, u) {
+  var d = el('div', 'notice-card' + (n.active === false ? ' ended' : ''));
+  var head = el('div', 'notice-head');
+  head.appendChild(el('span', 'notice-shield', '🛡'));
+  head.appendChild(el('span', 'notice-official', 'OFFICIAL'));
+  head.appendChild(el('span', 'notice-type', 'SECURITY NOTICE'));
+  if (n.active === false) head.appendChild(el('span', 'chip', 'ENDED'));
+  d.appendChild(head);
+  [['To', n.to], ['Subject', n.subject], ['Starting', n.start], ['Time', n.window]].forEach(function (kv) {
+    var row = el('div', 'notice-row');
+    row.appendChild(el('span', 'notice-k', kv[0] + ':'));
+    row.appendChild(el('span', 'notice-v', kv[1] || '—'));
+    d.appendChild(row);
+  });
+  if (n.body) d.appendChild(el('p', 'notice-body', n.body));
+  d.appendChild(el('p', 'notice-safety', 'This measure is for your safety and security. Please plan accordingly.'));
+  d.appendChild(el('div', 'stamp', 'Posted by ' + n.byName + ' · ' + fmtDT(n.ts)));
+  if (u.role === 'admin' && n.active !== false) {
+    var end = el('button', 'btn small ghost2', 'End notice');
+    end.addEventListener('click', function () {
+      n.active = false;
+      save();
+      renderAlerts();
+      renderDash();
+      toast('Notice ended');
+    });
+    d.appendChild(end);
+  }
+  return d;
+}
+function renderNotices() {
+  var u = currentUser();
+  var box = $('noticeBox');
+  if (!box) return;
+  box.innerHTML = '';
+  var card = el('div', 'card');
+  var head = el('div', 'row between');
+  head.appendChild(el('h3', null, '🛡 Official security notices'));
+  card.appendChild(head);
+  var act = state.notices.filter(function (n) { return n.active !== false; });
+  var old = state.notices.filter(function (n) { return n.active === false; });
+  if (!state.notices.length) {
+    card.appendChild(el('div', 'empty', 'No official notices. The security team will post closures and advisories here.'));
+  }
+  act.slice().sort(function (a, b2) { return b2.ts - a.ts; }).forEach(function (n) {
+    card.appendChild(noticeCard(n, u));
+  });
+  if (old.length && u.role === 'admin') {
+    card.appendChild(el('div', 'section-title', 'Ended notices'));
+    old.slice().sort(function (a, b2) { return b2.ts - a.ts; }).forEach(function (n) {
+      card.appendChild(noticeCard(n, u));
+    });
+  }
+  box.appendChild(card);
+}
+function renderNoticeComposer(cw) {
+  var u = currentUser();
+  if (u.role !== 'admin') return;
+  var card = el('div', 'card alert-form');
+  card.appendChild(el('h3', null, 'Post official security notice'));
+  var mk = function (id, ph) {
+    var i = document.createElement('input');
+    i.type = 'text'; i.id = id; i.placeholder = ph;
+    return i;
+  };
+  var to = mk('noticeTo', 'To — e.g. "All Residents, Visitors and Road Users"');
+  var subject = mk('noticeSubject', 'Subject — e.g. "Closure of Access Road"');
+  var start = mk('noticeStart', 'Starting — e.g. "15th December, 2026"');
+  var win = mk('noticeWindow', 'Time window — e.g. "12:00 AM to 6:00 AM"');
+  var body = document.createElement('textarea');
+  body.id = 'noticeBody';
+  body.placeholder = 'Details — what is happening, which road/gate, what residents should do';
+  [to, subject, start, win, body].forEach(function (x) { card.appendChild(x); });
+  var post = el('button', 'btn primary', '🛡 Issue official notice');
+  post.addEventListener('click', function () {
+    var sub = subject.value.trim();
+    if (sub.length < 5) { toast('Give the notice a subject', true); return; }
+    state.notices.push({
+      id: uid(), ts: Date.now(), by: u.email, byName: 'Estate Security', active: true,
+      to: to.value.trim() || 'All Residents', subject: sub,
+      start: start.value.trim() || 'Immediately', window: win.value.trim() || 'All day',
+      body: body.value.trim()
+    });
+    save();
+    renderAlerts();
+    renderDash();
+    updateAlertBadge();
+    toast('🛡 Official security notice issued');
+  });
+  card.appendChild(post);
+  cw.appendChild(card);
+}
 
 /* ================= admin: checkpoint QRs + guard IDs ================= */
 function renderAdminQr() {
@@ -4465,7 +4729,7 @@ function groupDisplayId(g) {
   var h = 0;
   var str = g.id + g.name;
   for (var i = 0; i < str.length; i++) h = (h * 31 + str.charCodeAt(i)) >>> 0;
-  return 'WAH-' + kindCode + '-' + (1000 + (h % 9000));
+  return 'HH-' + kindCode + '-' + (1000 + (h % 9000));
 }
 function parseTags(text) {
   var out = [];
