@@ -98,7 +98,8 @@ function idbClear() {
 
 /* ================= state ================= */
 var STATE_KEY = 'eg_state_v1';
-var ESTATE = { lat: 6.4541, lng: 3.3947, name: 'Harmony Haven Estate', full: 'Harmony Haven Estate, Orchid Rd',
+var ESTATE = { lat: 6.4459, lng: 3.5470, name: 'Harmony Haven Estate', full: 'Harmony Haven Estate, Orchid Rd',
+  address: '3B Elder Nwuba St, Lekki - Epe Expy, off Orchid Hotel Road, Lekki Penninsula II, Lekki 106104, Lagos, Nigeria',
   hotline: ['0806 483 9584', '0802 304 4753', '0812 319 5415'],
   assoc: 'Harmony Haven Residents Association', tagline: 'Drive slow. Live safe. Obey the rules.' };
 
@@ -133,12 +134,12 @@ function suffixDay(n) {
 }
 
 var DEFAULT_CHECKPOINTS = [
-  { id: 'ESTATE-CP1', name: 'Main Gate',       lat: 1.33510, lng: 103.88690 },
-  { id: 'ESTATE-CP2', name: 'Guard House',     lat: 1.33460, lng: 103.88740 },
-  { id: 'ESTATE-CP3', name: 'Block A Lift Lobby', lat: 1.33400, lng: 103.88810 },
-  { id: 'ESTATE-CP4', name: 'Car Park B2',     lat: 1.33370, lng: 103.88700 },
-  { id: 'ESTATE-CP5', name: 'Playground',      lat: 1.33390, lng: 103.88860 },
-  { id: 'ESTATE-CP6', name: 'Rear Service Gate', lat: 1.33500, lng: 103.88830 }
+  { id: 'ESTATE-CP1', name: 'Main Gate',       lat: 6.44670, lng: 3.54620 },
+  { id: 'ESTATE-CP2', name: 'Guard House',     lat: 6.44620, lng: 3.54680 },
+  { id: 'ESTATE-CP3', name: 'Block A Lift Lobby', lat: 6.44560, lng: 3.54760 },
+  { id: 'ESTATE-CP4', name: 'Car Park B2',     lat: 6.44530, lng: 3.54650 },
+  { id: 'ESTATE-CP5', name: 'Playground',      lat: 6.44550, lng: 3.54810 },
+  { id: 'ESTATE-CP6', name: 'Rear Service Gate', lat: 6.44660, lng: 3.54790 }
 ];
 
 function CPS() { return state.checkpoints; }
@@ -199,10 +200,11 @@ function seedState() {
  *   v5 = saved report drafts
  *   v6 = followed hashtags
  *   v7 = app preferences + real-time alerts permission
- *   v8 = estate rules + official security notices (current)
+ *   v8 = estate rules + official security notices
+ *   v9 = re-centred on the real estate address (Lekki)
  * Old states are backed up under <STATE_KEY>.backup.<version> first.
  */
-var SCHEMA_VERSION = 8;
+var SCHEMA_VERSION = 9;
 
 var DEFAULT_PREFS = {
   tapMapReport: true,
@@ -304,6 +306,22 @@ var MIGRATIONS = {
       if (g.name === 'Greenview Estate') { g.name = 'Harmony Haven Estate'; g.code = 'HH-EST1'; }
       if (g.name === 'Greenview MCST') { g.name = 'Harmony Haven Residents Assoc'; g.code = 'HH-RA'; }
     });
+  },
+  8: function (s) { /* v8 -> v9: move stored demo coordinates from the old placeholder site to the real Harmony Haven address */
+    var dLat = ESTATE.lat - 1.33430;
+    var dLng = ESTATE.lng - 103.88750;
+    function nearOld(lat) { return typeof lat === 'number' && Math.abs(lat - 1.3343) < 0.05; }
+    function shift(o) {
+      if (!o || typeof o !== 'object') return;
+      if (nearOld(o.lat)) { o.lat = Math.round((o.lat + dLat) * 100000) / 100000; o.lng = Math.round((o.lng + dLng) * 100000) / 100000; }
+      if (nearOld(o.safeLat)) { o.safeLat = Math.round((o.safeLat + dLat) * 100000) / 100000; o.safeLng = Math.round((o.safeLng + dLng) * 100000) / 100000; }
+    }
+    (s.reports || []).forEach(shift);
+    (s.scans || []).forEach(shift);
+    (s.alarms || []).forEach(shift);
+    (s.liveShares || []).forEach(shift);
+    (s.checkins || []).forEach(shift);
+    (s.checkpoints || []).forEach(shift);
   }
 };
 
@@ -829,6 +847,7 @@ function renderDash() {
 
     var stat = el('div', 'card');
     stat.appendChild(el('h3', null, 'Estate status'));
+    stat.appendChild(el('p', 'muted small', '📍 ' + ESTATE.address));
     var g = el('div', 'stat-grid');
     var scans = todayScansFor(null);
     var last = scans.length ? scans[scans.length - 1].ts : null;
@@ -2174,16 +2193,16 @@ function loadDemoActivity() {
   mk('Raj Nair', 'raj@estate.demo', 'resident', 'Bringing dessert! And I can pick up Dad from the airport at 4.', 4.5);
   mk('Admin', 'admin@estate.demo', 'admin', 'Committee: security vendor quotes reviewed — decision at next meeting.', 3);
   state.reports.push(
-    { id: uid(), by: 'wei@estate.demo', byName: 'Wei Ming', cat: 'Suspicious', text: 'Two men trying car doors in Car Park B2 around 10pm. Described as hoodies, left in a white van.', lat: 1.33370, lng: 103.88700, ts: dayTs(5), up: ['priya@estate.demo', 'sara@estate.demo', 'raj@estate.demo'], down: [], photoId: null, dist: '200m' },
-    { id: uid(), by: 'sara@estate.demo', byName: 'Sara Osei', cat: 'Noise', text: 'Loud renovation noise from Blk 8 unit 03 after 10pm — past the permitted hours.', lat: 1.33420, lng: 103.88800, ts: dayTs(2), up: ['wei@estate.demo'], down: [], photoId: null, dist: '150m' },
-    { id: uid(), by: 'raj@estate.demo', byName: 'Raj Nair', cat: 'Traffic', text: 'Illegal parking at the main gate again — blocking one lane during school hours.', lat: 1.33510, lng: 103.88690, ts: dayTs(1), up: ['priya@estate.demo'], down: ['sara@estate.demo'], photoId: null, dist: 'at gate' }
+    { id: uid(), by: 'wei@estate.demo', byName: 'Wei Ming', cat: 'Suspicious', text: 'Two men trying car doors in Car Park B2 around 10pm. Described as hoodies, left in a white van.', lat: 6.44530, lng: 3.54650, ts: dayTs(5), up: ['priya@estate.demo', 'sara@estate.demo', 'raj@estate.demo'], down: [], photoId: null, dist: '200m' },
+    { id: uid(), by: 'sara@estate.demo', byName: 'Sara Osei', cat: 'Noise', text: 'Loud renovation noise from Blk 8 unit 03 after 10pm — past the permitted hours.', lat: 6.44570, lng: 3.54820, ts: dayTs(2), up: ['wei@estate.demo'], down: [], photoId: null, dist: '150m' },
+    { id: uid(), by: 'raj@estate.demo', byName: 'Raj Nair', cat: 'Traffic', text: 'Illegal parking at the main gate again — blocking one lane during school hours.', lat: 6.44670, lng: 3.54620, ts: dayTs(1), up: ['priya@estate.demo'], down: ['sara@estate.demo'], photoId: null, dist: 'at gate' }
   );
   state.mapNews.push(
-    { id: uid(), cat: 'Traffic', title: 'Slow traffic on Greenview Ave towards the expressway', body: 'Queue building up from the main gate junction after a stalled vehicle. Expect 10–15 min delay.', src: 'Live traffic feed', dist: '400m', ts: dayTs(0.3) },
-    { id: uid(), cat: 'Roads', title: 'Roadworks: lane closure on Greenview Ave (Blk 12–18)', body: 'LTA roadworks 9am–5pm for the next 3 days. Single-lane traffic.', src: 'LTA updates', dist: '600m', ts: dayTs(1.2) },
-    { id: uid(), cat: 'Utilities', title: 'Planned water maintenance tonight 11pm–3am', body: 'PUB maintenance in the estate zone. Water supply may be intermittent.', src: 'PUB notices', dist: 'in estate', ts: dayTs(2.4) },
+    { id: uid(), cat: 'Traffic', title: 'Slow traffic on Lekki - Epe Expressway towards the estate gate', body: 'Queue building up from the Orchid Hotel Road junction after a stalled vehicle. Expect 10–15 min delay.', src: 'Live traffic feed', dist: '400m', ts: dayTs(0.3) },
+    { id: uid(), cat: 'Roads', title: 'Roadworks: lane closure on Orchid Hotel Road (Elder Nwuba St junction)', body: 'Roadworks 9am–5pm for the next 3 days. Single-lane traffic.', src: 'LASTMA updates', dist: '600m', ts: dayTs(1.2) },
+    { id: uid(), cat: 'Utilities', title: 'Planned water maintenance tonight 11pm–3am', body: 'Lagos Water Corporation maintenance in the estate zone. Supply may be intermittent.', src: 'Lagos Water Corp', dist: 'in estate', ts: dayTs(2.4) },
     { id: uid(), cat: 'Safety', title: 'Police advisory: rise in carpark thefts nearby', body: 'Neighbourhood police centre reports a spike in the wider district. Lock up and report suspicious activity.', src: 'Neighbourhood police', dist: '1.2km', ts: dayTs(3) },
-    { id: uid(), cat: 'Community', title: 'Weekend farmers market at the town plaza', body: 'Every Saturday 8am–2pm, 5 minutes walk from the estate.', src: 'Community board', dist: '500m', ts: dayTs(4) }
+    { id: uid(), cat: 'Community', title: 'Weekend market at the Orchid Hotel Road plaza', body: 'Every Saturday 8am–2pm, 5 minutes walk from the estate.', src: 'Community board', dist: '500m', ts: dayTs(4) }
   );
   state.checkins.push({
     id: uid(), forEmail: 'priya@estate.demo', forName: 'Priya Nair',
@@ -2201,7 +2220,7 @@ function loadDemoActivity() {
   if (!state.alarms.length) {
     state.alarms.push({
       id: uid(), by: 'wei@estate.demo', byName: 'Wei Ming', ts: dayTs(30),
-      loc: '1.33390, 103.88860', lat: 1.33390, lng: 103.88860,
+      loc: '6.44550, 3.54810', lat: 6.44550, lng: 3.54810,
       ack: true, ackBy: 'James Lim', ackTs: dayTs(29.9)
     });
   }
@@ -2211,7 +2230,7 @@ function loadDemoActivity() {
     { id: uid(), ts: dayTs(2), title: 'Suspicious person spotted near playground (11pm)', body: 'Resident tip: man loitering near the playground around 11pm last night. Night shift guards to pay extra attention to CP5 zone.', sev: 'critical', by: 'admin@estate.demo', byName: 'Admin' }
   );
   state.dutyStatus['james@estate.demo'] = true;
-  state.dutyLog.push({ email: 'james@estate.demo', name: 'James Lim', action: 'on', ts: dayTs(6), loc: '1.33460, 103.88740' });
+  state.dutyLog.push({ email: 'james@estate.demo', name: 'James Lim', action: 'on', ts: dayTs(6), loc: '6.44620, 3.54680' });
 }
 
 /* ================= duty / ID cards ================= */
@@ -2432,10 +2451,11 @@ function rulesModal() {
   head.appendChild(el('div', 'rules-logo', '🏠'));
   var ht = el('div', null);
   ht.appendChild(el('div', 'rules-t', 'Harmony Haven'));
-  ht.appendChild(el('div', 'rules-s', 'Estate, Orchid Rd'));
+  ht.appendChild(el('div', 'rules-s', 'Estate, Orchid Rd · Lekki Penninsula II'));
   head.appendChild(ht);
   head.appendChild(el('div', 'rules-num', String(state.rules.length)));
   box.appendChild(head);
+  box.appendChild(el('p', 'rules-addr', '📍 ' + ESTATE.address));
   box.appendChild(el('div', 'rules-cap', 'ESTATE RULES — PLEASE OBSERVE AT ALL TIMES'));
   box.appendChild(el('p', 'rules-sub', 'For residents, visitors, and everyone.'));
   var list = el('div', 'rules-list');
