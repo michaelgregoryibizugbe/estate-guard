@@ -5,7 +5,7 @@ patrols, with resident alarm and community features.
 
 ## 📱 Install (APK)
 
-Download [`EstateGuard-v1.6-demo.apk`](EstateGuard-v1.6-demo.apk) onto an Android 7.0+ phone,
+Download [`EstateGuard-v1.7-demo.apk`](EstateGuard-v1.7-demo.apk) onto an Android 7.0+ phone,
 open it, and allow "install from unknown apps" when prompted. No Play Store needed.
 
 Demo accounts (sign in with email — the OTP code is displayed on screen in demo mode):
@@ -83,6 +83,16 @@ Grant camera / microphone / location permissions when the app asks.
     Following-hashtags filter on the Reports tab (schema v6).
 28. **My IDs & verify** — every group gets a display ID (WAH-FC-#### style); show a member QR,
     scan someone's QR, or verify by group code.
+29. **Profile redesign** — Profile & Setup header with gear, stats row (Reports / Updates /
+    Disproves), verified badge, and Reports / Updates / Disproves pill tabs listing your
+    activity (schema v7).
+30. **Profile & Setup** — Account / App / ID tabs; App tab has Prefs / Safety / Map sub-tabs
+    with toggles: Tap map to report, Automatic SOS near incidents, Show places on map,
+    Show circle/family on map, Cluster by region, Failed check-in escalation, Safety place
+    alerts, Safety notifications.
+31. **Real-time alerts prompt** — first-launch permission dialog with map preview and Enable.
+32. **SOS contacts v2** — add contacts by email (or quick-pick from estate members), red info
+    banner and YOUR CONTACTS list.
 
 ## 🛠 Building from source
 
@@ -134,3 +144,4 @@ too) — fine for investor demos, never do this with a production key.
 | 1.4-demo | 5 | v5 | Incident type picker + drafts, report details & severity, map-filtered reports, index movers/tools, Walk With Me onboarding |
 | 1.5-demo | 6 | v5 | Check-in create redesign (icon cards, multi-time schedule, grace/place/due/verification cards), Walk With Me checklist, Mine empty state |
 | 1.6-demo | 7 | v6 | Onboarding screens (Network/Reports/ID), quick-actions page 2, hashtags + following filter, My IDs & verify-by-code |
+| 1.7-demo | 8 | v7 | Profile redesign (stats, verified badge, Reports/Updates/Disproves tabs), Profile & Setup (Account/App/ID with Prefs/Safety/Map toggles), real-time alerts permission prompt, SOS contacts email add |

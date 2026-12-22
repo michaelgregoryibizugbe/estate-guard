@@ -657,3 +657,72 @@ select { background: var(--bg2); color: var(--text); border: 1px solid var(--lin
 .page-dots { display: flex; justify-content: center; gap: 8px; padding-top: 12px; }
 .pd-dot { width: 18px; height: 6px; border-radius: 999px; background: var(--line2); }
 .pd-dot.on { background: var(--yellow); }
+
+/* ================= profile tab (v1.7) ================= */
+.prof-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; }
+.prof-title { font-size: 26px; font-weight: 800; margin: 0; letter-spacing: -0.01em; }
+.prof-gear { width: 44px; height: 44px; border-radius: 14px; background: var(--bg2);
+  border: 1px solid var(--line2); color: var(--text); font-size: 20px; cursor: pointer; }
+.prof-stats { display: flex; gap: 10px; margin-bottom: 12px; }
+.pstat { flex: 1; text-align: center; padding: 12px 4px; }
+.pstat-n { font-size: 22px; font-weight: 800; color: var(--text); }
+.pstat-l { font-size: 12px; color: var(--muted); margin-top: 2px; }
+.prof-id { display: flex; align-items: center; gap: 8px; font-size: 18px; font-weight: 800;
+  margin-bottom: 12px; }
+.vbadge { width: 20px; height: 20px; border-radius: 50%; background: var(--bg2);
+  border: 1px solid var(--line2); color: var(--blue); font-size: 11px;
+  display: inline-flex; align-items: center; justify-content: center; }
+.prof-pills { display: flex; background: var(--bg2); border: 1px solid var(--line);
+  border-radius: 999px; padding: 4px; gap: 4px; margin-bottom: 14px; }
+.prof-pill { flex: 1; border: none; background: transparent; color: var(--muted);
+  font-weight: 700; font-size: 14px; padding: 10px 6px; border-radius: 999px; cursor: pointer; }
+.prof-pill.active { background: var(--yellow); color: #10131a; }
+
+/* ================= profile & setup ================= */
+.setup-tabs { display: flex; gap: 8px; margin-bottom: 14px; }
+.setup-tab { flex: 1; padding: 11px 8px; border-radius: 999px; border: 1px solid var(--line2);
+  background: var(--bg2); color: var(--muted); font-weight: 700; font-size: 14px; cursor: pointer; }
+.setup-tab.active { background: var(--yellow); border-color: var(--yellow); color: #10131a; }
+.setup-body { display: flex; flex-direction: column; gap: 10px; }
+.subtabs { display: flex; gap: 6px; }
+.subtab { flex: 1; padding: 9px 6px; border-radius: 999px; border: 1px solid var(--line);
+  background: transparent; color: var(--muted); font-weight: 700; font-size: 13px; cursor: pointer; }
+.subtab.active { background: var(--bg2); border-color: var(--line2); color: var(--text); }
+.set-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 14px;
+  background: var(--bg2); border: 1px solid var(--line); border-radius: 14px; padding: 14px; }
+.set-main { flex: 1; }
+.set-t { font-size: 14px; font-weight: 700; color: var(--text); }
+.set-d { font-size: 12px; color: var(--muted); margin-top: 4px; line-height: 1.45; }
+.set-row .switch { flex: none; margin-top: 2px; }
+
+/* ================= sos contacts (v1.7) ================= */
+.sos-card .sos-info { background: rgba(229, 72, 77, 0.09); border: 1px solid rgba(229, 72, 77, 0.35);
+  border-radius: 12px; padding: 12px 14px; font-size: 13px; color: #f3b6b8; margin-bottom: 12px; }
+.sos-addrow { display: flex; gap: 8px; margin-bottom: 8px; }
+.sos-input { flex: 1; background: var(--bg2); border: 1px solid var(--line2); border-radius: 12px;
+  padding: 12px 14px; color: var(--text); font-size: 14px; }
+.sos-addbtn { background: var(--red); color: #fff; border: none; border-radius: 12px;
+  font-weight: 800; font-size: 14px; padding: 12px 22px; cursor: pointer; }
+.sos-quick { width: 100%; background: var(--bg2); border: 1px solid var(--line);
+  border-radius: 12px; padding: 11px 12px; color: var(--text); font-size: 13px; margin-bottom: 14px; }
+.sos-lbl { font-size: 11px; font-weight: 800; letter-spacing: 0.14em; color: var(--muted);
+  margin-bottom: 8px; }
+
+/* ================= real-time alerts prompt ================= */
+.rt-title { font-size: 20px; font-weight: 800; margin: 0 30px 12px 0; }
+.rt-close { position: absolute; top: 14px; right: 14px; width: 32px; height: 32px;
+  border-radius: 50%; border: 1px solid var(--line2); background: var(--bg2);
+  color: var(--muted); font-size: 14px; cursor: pointer; }
+.modal-card { position: relative; }
+.rt-preview { position: relative; height: 150px; border-radius: 16px; overflow: hidden;
+  border: 1px solid var(--line2); margin-bottom: 12px;
+  background: radial-gradient(circle at 30% 40%, #16202e 0%, #0b0f16 70%);
+  display: flex; align-items: center; justify-content: center; }
+.rt-pin { width: 46px; height: 46px; border-radius: 50%; background: rgba(255, 214, 10, 0.15);
+  border: 2px solid var(--yellow); display: flex; align-items: center; justify-content: center;
+  font-size: 22px; }
+.rt-pill { position: absolute; bottom: 10px; left: 10px; background: rgba(13, 15, 20, 0.9);
+  border: 1px solid var(--line2); color: var(--text); font-size: 11px; font-weight: 700;
+  padding: 6px 10px; border-radius: 999px; }
+.rt-copy { font-size: 13px; color: var(--muted); line-height: 1.5; margin: 0 0 14px; }
+.rt-enable { width: 100%; padding: 13px; font-size: 15px; }

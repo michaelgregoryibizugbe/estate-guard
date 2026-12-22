@@ -165,10 +165,22 @@ function seedState() {
  *   v3 = hardened defaults + demo seed flag
  *   v4 = streak/ambassador
  *   v5 = saved report drafts
- *   v6 = followed hashtags (current)
+ *   v6 = followed hashtags
+ *   v7 = app preferences + real-time alerts permission (current)
  * Old states are backed up under <STATE_KEY>.backup.<version> first.
  */
-var SCHEMA_VERSION = 6;
+var SCHEMA_VERSION = 7;
+
+var DEFAULT_PREFS = {
+  tapMapReport: true,
+  autoSosNear: false,
+  showPlaces: true,
+  showCircleMap: true,
+  clusterRegion: true,
+  ciEscalation: true,
+  placeAlerts: true,
+  safetyNotifs: true
+};
 
 function ensureCoreArrays(s) {
   ['scans', 'alarms', 'messages', 'users', 'areaAlerts', 'dutyLog', 'groups', 'reports',
@@ -191,6 +203,11 @@ function ensureCoreArrays(s) {
   if (s.ambassador === undefined) s.ambassador = false;
   if (!s.registeredBio || typeof s.registeredBio !== 'object') s.registeredBio = [];
   if (s.cloudSyncedAt === undefined) s.cloudSyncedAt = null;
+  if (!s.prefs || typeof s.prefs !== 'object') s.prefs = {};
+  Object.keys(DEFAULT_PREFS).forEach(function (k) {
+    if (s.prefs[k] === undefined) s.prefs[k] = DEFAULT_PREFS[k];
+  });
+  if (!s.rtAlerts || typeof s.rtAlerts !== 'object') s.rtAlerts = {};
 }
 
 var MIGRATIONS = {
@@ -237,6 +254,13 @@ var MIGRATIONS = {
   },
   5: function (s) { /* v5 -> v6: followed hashtags */
     if (!Array.isArray(s.followTags)) s.followTags = [];
+  },
+  6: function (s) { /* v6 -> v7: app preferences + real-time alerts permission */
+    if (!s.prefs || typeof s.prefs !== 'object') s.prefs = {};
+    Object.keys(DEFAULT_PREFS).forEach(function (k) {
+      if (s.prefs[k] === undefined) s.prefs[k] = DEFAULT_PREFS[k];
+    });
+    if (!s.rtAlerts || typeof s.rtAlerts !== 'object') s.rtAlerts = {};
   }
 };
 
@@ -448,6 +472,7 @@ function enterApp() {
   setInterval(radarTick, 1000);
   setInterval(checkinTick, 10000);
   initGuardSim();
+  setTimeout(rtAlertsModal, 1200);
 }
 
 function refreshDutyChip() {
@@ -1696,68 +1721,87 @@ function renderCircleMap(g) {
   }, 60);
 }
 /* ================= settings ================= */
+var profTab = 'reports';
+
+function profStats(u) {
+  var mine = state.reports.filter(function (r) { return r.by === u.email; });
+  var ups = state.reports.filter(function (r) { return r.up.indexOf(u.email) >= 0; });
+  var downs = state.reports.filter(function (r) { return r.down.indexOf(u.email) >= 0; });
+  return { reports: mine, updates: ups, disproves: downs };
+}
+
+function profActivityRow(r, label) {
+  var d = el('div', 'report-item');
+  var top = el('div', 'report-top');
+  top.appendChild(el('span', 'report-cat', r.cat));
+  top.appendChild(el('span', 'report-time', label));
+  d.appendChild(top);
+  d.appendChild(el('div', 'report-body', r.text));
+  d.addEventListener('click', function () { reportDetail(r.id); });
+  return d;
+}
+
+function renderProfList(u) {
+  var box = $('profList');
+  if (!box) return;
+  box.innerHTML = '';
+  var st = profStats(u);
+  var items = profTab === 'reports' ? st.reports : profTab === 'updates' ? st.updates : st.disproves;
+  if (!items.length) {
+    var msg = profTab === 'reports' ? 'No reports posted yet.' :
+      profTab === 'updates' ? 'No updated incidents yet.' : 'No disproved incidents yet.';
+    box.appendChild(el('div', 'empty', msg));
+    return;
+  }
+  items.slice().sort(function (a, b) { return b.ts - a.ts; }).forEach(function (r) {
+    var label = profTab === 'updates' ? ('👍 ' + r.up.length + ' confirmations') :
+      profTab === 'disproves' ? ('👎 ' + r.down.length + ' disprovals') : fmtAgo(r.ts);
+    box.appendChild(profActivityRow(r, label));
+  });
+}
+
 function renderSettings() {
   var u = currentUser();
   var pb = $('profileBox');
   pb.innerHTML = '';
-  var pr = el('div', 'profile-row');
-  var av = el('div', 'avatar', (u.name || '?').charAt(0).toUpperCase());
-  pr.appendChild(av);
-  var nm = el('div', null);
-  nm.appendChild(el('div', null, u.name));
-  nm.appendChild(el('div', 'small muted', u.email));
-  pr.appendChild(nm);
-  pb.appendChild(pr);
-  [['Role', u.role], ['2FA', 'Email OTP' + (u.bioEnabled ? ' + biometric' : '')], ['Status', u.active === false ? 'Disabled' : 'Active']].forEach(function (kv) {
-    var r = el('div', 'kv');
-    r.appendChild(el('span', 'k', kv[0]));
-    r.appendChild(el('span', null, kv[1]));
-    pb.appendChild(r);
+
+  var head = el('div', 'prof-head');
+  head.appendChild(el('h2', 'prof-title', 'Profile & Setup'));
+  var gear = el('button', 'prof-gear', '⚙');
+  gear.addEventListener('click', profileSetup);
+  head.appendChild(gear);
+  pb.appendChild(head);
+
+  var statRow = el('div', 'prof-stats');
+  var st = profStats(u);
+  [['Reports', st.reports.length], ['Updates', st.updates.length], ['Disproves', st.disproves.length]].forEach(function (s) {
+    var c = el('div', 'pstat');
+    c.appendChild(el('div', 'pstat-n', String(s[1])));
+    c.appendChild(el('div', 'pstat-l', s[0]));
+    statRow.appendChild(c);
   });
-  var lbl = el('label', 'lbl', 'Demo: switch role');
-  pb.appendChild(lbl);
-  var segEl = el('div', 'seg');
-  ['guard', 'resident', 'admin'].forEach(function (r) {
-    var b = el('button', 'segbtn' + (u.role === r ? ' active' : null), r);
+  pb.appendChild(statRow);
+
+  var idRow = el('div', 'prof-id');
+  idRow.appendChild(el('span', null, u.name));
+  idRow.appendChild(el('span', 'vbadge', '✓'));
+  pb.appendChild(idRow);
+
+  var pills = el('div', 'prof-pills');
+  [['reports', 'Reports'], ['updates', 'Updates'], ['disproves', 'Disproves']].forEach(function (p) {
+    var b = el('button', 'prof-pill' + (profTab === p[0] ? ' active' : ''), p[1]);
     b.addEventListener('click', function () {
-      u.role = r;
-      save();
+      profTab = p[0];
       renderSettings();
-      switchTab(currentTab);
-      toast('Now viewing as ' + r);
     });
-    segEl.appendChild(b);
+    pills.appendChild(b);
   });
-  pb.appendChild(segEl);
+  pb.appendChild(pills);
 
-  if (u.role === 'guard') {
-    var idBtn = el('button', 'btn ghost', '🪪 My duty ID QR');
-    idBtn.addEventListener('click', function () {
-      showQrModal(u.name + ' — ID card', 'ESTATE-ID:' + u.email, u.name, 'Personal duty & identity QR');
-    });
-    pb.appendChild(idBtn);
-  }
-
-  var out = el('button', 'btn ghost', '🚪 Sign out');
-  out.addEventListener('click', function () {
-    stopScan();
-    state.session = null;
-    save();
-    location.reload();
-  });
-  pb.appendChild(out);
-
-  if (u.role === 'resident') {
-    var act = el('div', 'card');
-    act.appendChild(el('h3', null, 'My activity'));
-    var r1 = el('button', 'btn ghost', '📣 My reports & community votes');
-    r1.addEventListener('click', showMyReports);
-    var r2 = el('button', 'btn ghost', '🚨 My SOS history');
-    r2.addEventListener('click', showMySos);
-    act.appendChild(r1);
-    act.appendChild(r2);
-    pb.appendChild(act);
-  }
+  var listWrap = el('div');
+  listWrap.id = 'profList';
+  pb.appendChild(listWrap);
+  renderProfList(u);
   renderSosContacts();
 
   var schemaLine = ' · data schema v' + state.version;
@@ -1789,6 +1833,166 @@ function renderSettings() {
     ub.appendChild(el('div', 'empty', 'Admin access required to manage users.'));
   }
   renderAdminQr();
+}
+
+/* ================= profile & setup (Account / App / ID) ================= */
+var setupTab = 'account';
+var setupSub = 'prefs';
+
+function prefRow(icon, title, desc, key) {
+  var row = el('div', 'set-row');
+  var main = el('div', 'set-main');
+  main.appendChild(el('div', 'set-t', title));
+  if (desc) main.appendChild(el('div', 'set-d', desc));
+  row.appendChild(main);
+  var sw = el('div', 'switch' + (state.prefs[key] ? ' on' : ''));
+  sw.addEventListener('click', function () {
+    state.prefs[key] = !state.prefs[key];
+    save();
+    sw.className = 'switch' + (state.prefs[key] ? ' on' : '');
+    toast(title + (state.prefs[key] ? ' on' : ' off'));
+  });
+  row.appendChild(sw);
+  return row;
+}
+
+function profileSetup() {
+  var u = currentUser();
+  var box = el('div');
+  var tabs = el('div', 'setup-tabs');
+  [['account', 'Account'], ['app', 'App'], ['id', 'ID']].forEach(function (t) {
+    var b = el('button', 'setup-tab' + (setupTab === t[0] ? ' active' : ''), t[1]);
+    b.addEventListener('click', function () {
+      setupTab = t[0];
+      $('modal').classList.add('hidden');
+      profileSetup();
+    });
+    tabs.appendChild(b);
+  });
+  box.appendChild(tabs);
+
+  var body = el('div', 'setup-body');
+  if (setupTab === 'account') {
+    var pr = el('div', 'profile-row');
+    var av = el('div', 'avatar', (u.name || '?').charAt(0).toUpperCase());
+    pr.appendChild(av);
+    var nm = el('div', null);
+    nm.appendChild(el('div', null, u.name));
+    nm.appendChild(el('div', 'small muted', u.email));
+    pr.appendChild(nm);
+    body.appendChild(pr);
+    [['Role', u.role], ['2FA', 'Email OTP' + (u.bioEnabled ? ' + biometric' : '')], ['Status', u.active === false ? 'Disabled' : 'Active']].forEach(function (kv) {
+      var r = el('div', 'kv');
+      r.appendChild(el('span', 'k', kv[0]));
+      r.appendChild(el('span', null, kv[1]));
+      body.appendChild(r);
+    });
+    var lbl = el('label', 'lbl', 'Demo: switch role');
+    body.appendChild(lbl);
+    var segEl = el('div', 'seg');
+    ['guard', 'resident', 'admin'].forEach(function (r) {
+      var b = el('button', 'segbtn' + (u.role === r ? ' active' : null), r);
+      b.addEventListener('click', function () {
+        u.role = r;
+        save();
+        renderSettings();
+        switchTab(currentTab);
+        toast('Now viewing as ' + r);
+      });
+      segEl.appendChild(b);
+    });
+    body.appendChild(segEl);
+    if (u.role === 'guard') {
+      var idBtn = el('button', 'btn ghost', '🪪 My duty ID QR');
+      idBtn.addEventListener('click', function () {
+        showQrModal(u.name + ' — ID card', 'ESTATE-ID:' + u.email, u.name, 'Personal duty & identity QR');
+      });
+      body.appendChild(idBtn);
+    }
+    var out = el('button', 'btn ghost', '🚪 Sign out');
+    out.addEventListener('click', function () {
+      stopScan();
+      state.session = null;
+      save();
+      location.reload();
+    });
+    body.appendChild(out);
+  } else if (setupTab === 'app') {
+    var subs = el('div', 'subtabs');
+    [['prefs', 'Prefs'], ['safety', 'Safety'], ['map', 'Map']].forEach(function (t) {
+      var b = el('button', 'subtab' + (setupSub === t[0] ? ' active' : ''), t[1]);
+      b.addEventListener('click', function () {
+        setupSub = t[0];
+        $('modal').classList.add('hidden');
+        profileSetup();
+      });
+      subs.appendChild(b);
+    });
+    body.appendChild(subs);
+    if (setupSub === 'prefs') {
+      body.appendChild(prefRow('👆', 'Tap map to report', 'Single tap on the map opens create report', 'tapMapReport'));
+      body.appendChild(prefRow('🚨', 'Automatic SOS near incidents', 'When on, entering the danger zone around a high severity incident sends SOS to your contacts immediately. When off, you confirm in a popup first (default: off).', 'autoSosNear'));
+    } else if (setupSub === 'map') {
+      body.appendChild(prefRow('📍', 'Show places on map', 'Applies to the Globe / general map only. Focused circle or community map still shows its network.', 'showPlaces'));
+      body.appendChild(prefRow('💞', 'Show circle / family on map', 'Applies to the Globe / general map only. Focused circle or community map still shows its network.', 'showCircleMap'));
+      body.appendChild(prefRow('🗺', 'Cluster by region', 'Group pins into country, zone, and state clusters when zoomed out. Turn off to see individual pins.', 'clusterRegion'));
+    } else {
+      body.appendChild(prefRow('⏰', 'Failed check-in escalation', 'Missed check-ins can escalate from reminder to shared context.', 'ciEscalation'));
+      body.appendChild(prefRow('🏠', 'Safety place alerts', 'Place alerts can notify for arrivals, exits, and dwell rules.', 'placeAlerts'));
+      body.appendChild(prefRow('🔔', 'Safety notifications', 'Show local alerts for safety events, SOS activation and check-in misses on this device.', 'safetyNotifs'));
+    }
+  } else {
+    var hero = el('div', 'walk-hero');
+    hero.appendChild(el('div', 'walk-ico', '🪪'));
+    hero.appendChild(el('h4', null, 'IDs & verification'));
+    hero.appendChild(el('p', 'walk-sub', 'Show a QR or code for your circle or community. Verify someone in person before letting them in.'));
+    body.appendChild(hero);
+    var idOpen = el('button', 'btn primary walk-cta', '🧾 Open ID hub');
+    idOpen.addEventListener('click', function () {
+      $('modal').classList.add('hidden');
+      idHubModal();
+    });
+    body.appendChild(idOpen);
+    var idsOpen = el('button', 'btn ghost walk-cta2', '🪪 My IDs');
+    idsOpen.addEventListener('click', function () {
+      $('modal').classList.add('hidden');
+      myIdsModal();
+    });
+    body.appendChild(idsOpen);
+  }
+  box.appendChild(body);
+  showModal(setupTab === 'app' ? 'Profile & Setup — App' : 'Profile & Setup', box);
+}
+
+/* ================= real-time alerts permission ================= */
+function rtAlertsModal() {
+  var u = currentUser();
+  if (!u || state.rtAlerts[u.email]) return;
+  var box = el('div');
+  box.appendChild(el('h3', 'rt-title', 'Turn on real-time alerts'));
+  var close = el('button', 'rt-close', '✕');
+  close.addEventListener('click', function () {
+    state.rtAlerts[u.email] = 'later';
+    save();
+    $('modal').classList.add('hidden');
+  });
+  box.appendChild(close);
+  var prev = el('div', 'rt-preview');
+  var pin = el('div', 'rt-pin', '🚶');
+  prev.appendChild(pin);
+  var pill = el('div', 'rt-pill', '📍 Nearby alerts in real time');
+  prev.appendChild(pill);
+  box.appendChild(prev);
+  box.appendChild(el('p', 'rt-copy', '"Always" or "Allow all the time" lets EstateGuard keep monitoring nearby events after the app leaves the screen.'));
+  var en = el('button', 'btn primary rt-enable', 'Enable');
+  en.addEventListener('click', function () {
+    state.rtAlerts[u.email] = 'on';
+    save();
+    $('modal').classList.add('hidden');
+    toast('🔔 Real-time alerts on — you will hear nearby events as they happen');
+  });
+  box.appendChild(en);
+  showModal('Real-time alerts', box);
 }
 
 $('btnSync').addEventListener('click', function () {
@@ -3513,10 +3717,54 @@ function renderSosContacts() {
   var box = $('sosBox');
   if (!box) return;
   box.innerHTML = '';
-  var card = el('div', 'card');
-  card.appendChild(el('h3', null, '🆘 SOS contacts'));
-  card.appendChild(el('p', 'muted small', 'Trusted people alerted with your location on a missed check-in. Used by Check-in → SOS contacts.'));
+  var card = el('div', 'card sos-card');
+  var head = el('div', 'row between');
+  head.appendChild(el('h3', null, '🆘 SOS contacts'));
+  card.appendChild(head);
+  card.appendChild(el('div', 'sos-info', 'ℹ️ These contacts will be notified with your location when you trigger an SOS alert.'));
   var list = state.sosContacts[u.email] || [];
+  var addRow = el('div', 'sos-addrow');
+  var inp = document.createElement('input');
+  inp.type = 'email';
+  inp.placeholder = 'Enter email address';
+  inp.className = 'sos-input';
+  addRow.appendChild(inp);
+  var add = el('button', 'sos-addbtn', 'Add');
+  add.addEventListener('click', function () {
+    var em = (inp.value || '').trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em)) { toast('Enter a valid email address', true); return; }
+    if (em === u.email) { toast('You are already your own contact', true); return; }
+    if (!state.sosContacts[u.email]) state.sosContacts[u.email] = [];
+    if (state.sosContacts[u.email].indexOf(em) >= 0) { toast('Already in your SOS contacts', true); return; }
+    state.sosContacts[u.email].push(em);
+    save();
+    renderSosContacts();
+    toast('SOS contact added');
+  });
+  addRow.appendChild(add);
+  card.appendChild(addRow);
+  var quick = document.createElement('select');
+  quick.className = 'sos-quick';
+  var opt0 = document.createElement('option');
+  opt0.value = ''; opt0.textContent = 'Quick add from estate…';
+  quick.appendChild(opt0);
+  state.users.forEach(function (x) {
+    if (x.email === u.email || list.indexOf(x.email) >= 0) return;
+    var o = document.createElement('option');
+    o.value = x.email; o.textContent = x.name + ' (' + x.role + ')';
+    quick.appendChild(o);
+  });
+  quick.addEventListener('change', function () {
+    if (!quick.value) return;
+    if (!state.sosContacts[u.email]) state.sosContacts[u.email] = [];
+    state.sosContacts[u.email].push(quick.value);
+    save();
+    renderSosContacts();
+    toast('SOS contact added');
+  });
+  card.appendChild(quick);
+
+  card.appendChild(el('div', 'sos-lbl', 'YOUR CONTACTS'));
   if (!list.length) {
     card.appendChild(el('div', 'empty', 'No SOS contacts yet.'));
   }
@@ -3534,25 +3782,6 @@ function renderSosContacts() {
     row.appendChild(rm);
     card.appendChild(row);
   });
-  var sel = document.createElement('select');
-  var opt0 = document.createElement('option');
-  opt0.value = ''; opt0.textContent = 'Add a contact…';
-  sel.appendChild(opt0);
-  state.users.forEach(function (x) {
-    if (x.email === u.email || list.indexOf(x.email) >= 0) return;
-    var o = document.createElement('option');
-    o.value = x.email; o.textContent = x.name + ' (' + x.role + ')';
-    sel.appendChild(o);
-  });
-  sel.addEventListener('change', function () {
-    if (!sel.value) return;
-    if (!state.sosContacts[u.email]) state.sosContacts[u.email] = [];
-    state.sosContacts[u.email].push(sel.value);
-    save();
-    renderSosContacts();
-    toast('SOS contact added');
-  });
-  card.appendChild(sel);
   box.appendChild(card);
 }
 
