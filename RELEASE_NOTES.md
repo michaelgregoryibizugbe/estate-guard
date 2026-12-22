@@ -1,26 +1,23 @@
-# Harmony Haven Estate — EstateGuard v1.9-demo (versionCode 10, data schema v8)
+# Harmony Haven Estate — EstateGuard v2.0-demo (versionCode 11, data schema v9)
 
-Investor demo build, branded for Harmony Haven Estate, Orchid Rd (Harmony Haven Residents Association).
-Install onto an Android 7.0+ phone — allow "install from unknown apps". Signed with the same demo key
-as all previous builds, so it installs as an upgrade without losing data.
+Investor demo build, centred on the real estate address:
+**3B Elder Nwuba St, Lekki - Epe Expy, off Orchid Hotel Road, Lekki Penninsula II, Lekki 106104, Lagos, Nigeria**
+(Harmony Haven Residents Association). Installs as an upgrade without losing data.
 
 ## What's new
-- **Full Harmony Haven rebrand** — app name, login screen, home header and device label now read
-  "Harmony Haven Estate"; theme moved to the banner's dark + neon-green identity; security hotlines
-  (0806 483 9584 · 0802 304 4753 · 0812 319 5415) and "Harmony Haven Residents Association" shown
-  in the rules hub; group IDs now HH-FC-#### ; groups renamed (Harmony Haven Estate / Residents Assoc).
-- **10 Estate Rules** — the exact rules from the estate banner, numbered lime badges, key phrases
-  highlighted (20 km/h, 10 p.m/6 a.m, N50K, quiet hours). Admin can add/remove rules; changes persist.
-- **Gate status chip** — live on the dashboard for everyone: Gate open (closes by 10 p.m) /
-  Gate closed (reopens by 6 a.m) per Rule 2, and automatically switches to "Access restricted"
-  during any active notice's time window. Tap it to open the rules.
-- **Official Security Notices** — banner-style notices in the Alerts tab with To / Subject /
-  Starting / Time-window rows, safety footer, and the seeded "Closure of Olugborogan Access Road"
-  notice. Admins issue new notices via a dedicated form and can end them; ended notices kept for admin.
+- **Real-address centring** — every map (patrol history, live radar, circle mini-map), the guard
+  patrol route, all 6 checkpoint QR locations, geotag fallback and demo reports/alarms are now
+  anchored to the Harmony Haven site on Orchid Hotel Road, Lekki.
+- **Address everywhere it matters** — login screen, Estate Rules hub, Estate status card and
+  Settings footer all show the full estate address.
+- **Lekki-flavoured live map news** — Lekki-Epe Expressway traffic, Orchid Hotel Road roadworks,
+  Lagos Water Corp maintenance, LASTMA/police advisories.
+- **Schema v9 migration** — installs upgrading from older builds have their stored demo
+  coordinates shifted to the Lekki site automatically (nothing resets, backup kept).
 
 ## Demo accounts (OTP shown on screen)
 `admin@estate.demo` · `james@estate.demo` (guard) · `priya@estate.demo` (resident)
 
 ## Verification
-- Boot + all render paths tested for admin/guard/resident roles (incl. rules modal, gate chip, notices)
-- v3 → v8 data migration tested (rules + notices seeded, Greenview groups renamed, backup kept)
+- Boot + all render paths tested for admin/guard/resident roles
+- v3 → v9 data migration tested (checkpoints re-centred, data preserved, backup kept)
