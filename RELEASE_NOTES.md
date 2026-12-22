@@ -1,19 +1,17 @@
-# EstateGuard v1.4-demo (versionCode 5, data schema v5)
+# EstateGuard v1.7-demo (versionCode 8, data schema v7)
 
 Investor demo build. Install onto an Android 7.0+ phone — allow "install from unknown apps".
-Signed with the same demo key as all previous builds, so it installs as an upgrade over v1.2/v1.3 without losing data.
+Signed with the same demo key as all previous builds, so it installs as an upgrade without losing data.
 
 ## What's new
-- **Incident type picker** — bottom sheet with searchable types (Assault, Banditry, Alcohol, Fire, Civil unrest…), Take photo / Record video / Evidence gallery, and saved **drafts**
-- **Report details & severity** — View Details modal with Low/Moderate/High · N/10 severity pill, photo evidence, votes
-- **Map-filtered reports** — Nearby active / Map filtered tabs
-- **Safety index detail** — "What's moving the index" category breakdown, "vs 24h" trend, City chip, Index tools (BETA)
-- **Walk With Me onboarding** — explainer screen with map preview before starting a shared walk
-- Plus everything from v1.3: Wahala-style dark/yellow theme, streak & Ambassador, floating SOS, safety index
+- **Profile redesign** — Profile & Setup header with gear button, stats row (Reports / Updates / Disproves), verified badge, and Reports / Updates / Disproves pill tabs listing your activity
+- **Profile & Setup screen** — Account / App / ID tabs; the App tab has Prefs / Safety / Map sub-tabs with toggles: Tap map to report, Automatic SOS near incidents, Show places on map, Show circle/family on map, Cluster by region, Failed check-in escalation, Safety place alerts, Safety notifications
+- **Real-time alerts prompt** — first-launch dialog with map preview and Enable button (persisted per user)
+- **SOS contacts v2** — add contacts by typed email address or quick-pick from estate members, red info banner, YOUR CONTACTS list
 
 ## Demo accounts (OTP shown on screen)
 `admin@estate.demo` · `james@estate.demo` (guard) · `priya@estate.demo` (resident)
 
 ## Verification
-- Boot + all render paths tested for admin/guard/resident roles
-- v3 → v5 data migration tested (patrol logs, reports and drafts preserved, auto-backup kept)
+- Boot + all render paths tested for admin/guard/resident roles (incl. Profile, Profile & Setup, real-time alerts, SOS contacts)
+- v3 → v7 data migration tested (patrol logs, reports, drafts, hashtags preserved; prefs + alerts permission defaulted, auto-backup kept)
