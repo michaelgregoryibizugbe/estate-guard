@@ -1,75 +1,135 @@
-# Harmony Haven — backend deployment guide
+# Harmony Haven — backend setup, step by step
 
-Everything is on free tiers. The only step that needs a card on file is
-Cloud Functions (Blaze plan) — usage stays inside the free limits, and the
-budget alert in step 2 makes sure it can never bill.
+One action per step. Everything is on free tiers — the only step that
+needs a card on file is Blaze (step 6–7), and the budget alert makes sure
+it can never actually bill you. Run terminal commands from a copy of this
+repository on your PC.
 
-Run all `firebase` commands from a copy of this repository on your machine.
-Install the CLI once: `npm install -g firebase-tools`, then `firebase login`.
+---
 
-## A. Do now (10 minutes, no card)
+## Part 1 — Set up your computer (once)
 
-1. **Deploy the security rules** — this is the server-side trust anchor.
-   Your email is already in `ROOT_ADMINS()` inside `firestore.rules`.
-   ```
-   firebase deploy --only firestore:rules,storage
-   ```
-2. **Budget alert** — console → Billing → Budgets & alerts → create budget,
-   amount 1 USD, alert at 50% and 100%. You get an email before anything
-   could ever bill.
-3. **Auth templates** — console → Authentication → Templates: set the sender
-   name to "Harmony Haven Estate". Verification and password-reset emails
-   are already wired in the app.
-4. **App Check** — console → App Check → register the Android app with
-   **Play Integrity** (free). Blocks scripts from hitting your Firestore
-   outside the app. Enforce after a week of running in "monitor" mode.
-5. **Estate seed** —
-   ```
-   npm install firebase-admin
-   # console → Project settings → Service accounts → Generate new private key
-   # save the file as tools/service-account.json
-   node tools/seed-estate.js
-   ```
-   Creates the estate doc, root admins doc, guard join code, the 10 estate
-   rules and the 6 patrol checkpoints around 3B Elder Nwuba St.
-6. **Google sign-in (Android)** — extract your APK signing fingerprint:
-   ```
-   keytool -list -printcert -jarfile HarmonyHaven-v3.1-demo.apk | grep SHA-1
-   ```
-   Console → Project settings → Your apps → Android app → add fingerprint.
-   Then Authentication → Sign-in method → Google → enable. The in-app
-   Google button starts working after this.
+**Step 1.** Open the terminal / Node.js command prompt on your PC.
 
-## B. Cloud Functions (needs Blaze — card on file, $0 usage)
+**Step 2.** Install the Firebase tool:
+```
+npm install -g firebase-tools
+```
 
+**Step 3.** Log in:
+```
+firebase login
+```
+A browser window opens — sign in with **mikegregibi@gmail.com**.
+
+**Step 4.** Download this repo to your PC (GitHub → Code → Download ZIP,
+then unzip it), and `cd` into that folder in the terminal.
+
+---
+
+## Part 2 — Turn on the security rules (5 min)
+
+**Step 5.** In the terminal, type:
+```
+firebase deploy --only firestore:rules,storage
+```
+Done. The app's data is now locked to verified users, and your Gmail is
+the root admin.
+
+---
+
+## Part 2b — Never get charged (2 min)
+
+**Step 6.** Firebase console → bottom-left **Upgrade** → select **Blaze** →
+add your card. Blaze is required to run the backend functions, but this
+app stays inside the free limits — you pay $0.
+
+**Step 7.** Console → **Billing** → **Budgets & alerts** → **Create
+budget** → amount: **1** → alerts at 50% and 100%. You get an email the
+moment anything is about to cost money.
+
+---
+
+## Part 3 — Small console settings (5 min)
+
+**Step 8.** Console → **Authentication** → **Templates** → set the sender
+name to "Harmony Haven Estate". This is the name on verification and
+password-reset emails.
+
+**Step 9.** Console → **App Check** → **Apps** → your Android app →
+register with **Play Integrity**. Blocks your database being used outside
+the app. Leave it in "monitor" mode for a week — do not click "enforce"
+yet.
+
+---
+
+## Part 4 — Build the estate in the database (5 min)
+
+**Step 10.** Console → gear icon **Project settings** → **Service
+accounts** → button **"Generate new private key"** → a JSON file downloads.
+
+**Step 11.** Rename that file to `service-account.json` and put it inside
+the `tools` folder of your repo copy. This file is a key — never send it
+to anyone, never upload it anywhere.
+
+**Step 12.** In the terminal, inside the repo folder:
+```
+cd tools
+npm install firebase-admin
+node seed-estate.js
+```
+Done. The database now has the estate, your admin record, the guard join
+code, the 10 estate rules, and 6 patrol checkpoints around 3B Elder Nwuba
+St.
+
+---
+
+## Part 5 — Make the Google button work (3 min)
+
+**Step 13.** In the terminal, from the repo folder:
+```
+keytool -list -printcert -jarfile HarmonyHaven-v3.1-demo.apk | grep SHA-1
+```
+Copy the SHA-1 string it prints.
+
+**Step 14.** Console → **Project settings** → **General** → your Android
+app → **Add fingerprint** → paste the SHA-1 → save.
+
+**Step 15.** Console → **Authentication** → **Sign-in method** →
+**Google** → Enable → save.
+
+---
+
+## Part 6 — Switch on the backend functions (2 min, optional today)
+
+**Step 16.** In the terminal, from the repo folder:
 ```
 firebase deploy --only functions
 ```
+This turns on: root-only role changes, SOS fan-out to everyone, notice
+fan-out, and missed check-in alerts even when a phone is offline.
 
-What you get:
-- `setRole` — root-only role assignment (Firestore doc + auth custom claim)
-- `onAlarmWrite` — SOS/alarm fan-out into per-member notification docs
-- `onNoticeCreated` — official notice fan-out
-- `checkinEscalation` — escalates missed check-ins even when the member's
-  phone is offline (deduped against the app's own escalation)
-- `onUserCreated` — account hygiene stamp
+Skip it for now if you like — the app still works. Do it any time.
 
-If you prefer not to add a card, skip this — the app keeps working with
-client-side escalation and in-app alerts; push fan-out just waits.
+---
 
-## C. Coming with the native (Capacitor) upgrade
+## Final check (2 min)
 
-These need app code changes, tracked in PRODUCTION_PLAN.md:
-- FCM push notification delivery (device token registration + consume
-  the notification docs this backend now writes)
+1. Install the APK, sign up with **mikegregibi@gmail.com**
+2. Tap the verification link in the email Firebase sends
+3. App → Settings → Access control → **Root admins** → enter claim code
+4. Firebase console → **Firestore Database** → you should see
+   `estates/harmony-haven` with rules, checkpoints and meta inside
+
+If all four pass, the backend is fully live.
+
+---
+
+## What comes later (needs app code, tracked in PRODUCTION_PLAN.md)
+
+- FCM push notification delivery (device token registration + consuming
+  the notification docs the functions now write)
 - Crashlytics
 - Background location for patrol tracking
-- In-app OTP email delivery via Brevo (300 emails/day free) or SendGrid
-  (100/day free) — delivered as a function once Blaze is on
-
-## Verification checklist
-
-After step A: sign up in the app with `mikegregibi@gmail.com`, verify the
-email, open Settings → Access control → Root admins, claim root with the
-code, and confirm Settings → Audit shows your actions. Firestore console
-should show `estates/harmony-haven` with `rules/`, `checkpoints/`, `meta/`.
+- OTP email delivery via Brevo (300 emails/day free) or SendGrid
+  (100/day free)
