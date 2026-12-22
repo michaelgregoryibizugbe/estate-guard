@@ -2891,7 +2891,8 @@ function fmtSchedule(ci) {
   if (ci.mode === 'once') return 'One-off · ' + fmtDT(ci.dueTs);
   var names = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
   var d = ci.days.map(function (x) { return names[x]; }).join(' ');
-  return 'Every ' + d + ' at ' + ci.time + (ci.intervalH ? ' · every ' + ci.intervalH + 'h while out' : '');
+  var tms = Array.isArray(ci.times) && ci.times.length ? ci.times.join(', ') : ci.time;
+  return 'Every ' + d + ' at ' + tms + (ci.intervalH ? ' · every ' + ci.intervalH + 'h while out' : '');
 }
 function computeNextDue(ci) {
   if (ci.mode === 'once') return ci.dueTs;
@@ -2899,9 +2900,12 @@ function computeNextDue(ci) {
   for (var add = 0; add <= 7; add++) {
     var d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + add);
     if (ci.days.indexOf(d.getDay()) < 0) continue;
-    var parts = ci.time.split(':');
-    var due = new Date(d.getFullYear(), d.getMonth(), d.getDate(), parseInt(parts[0], 10), parseInt(parts[1], 10));
-    if (due.getTime() > Date.now()) return due.getTime();
+    var times = Array.isArray(ci.times) && ci.times.length ? ci.times : [ci.time];
+    for (var ti = 0; ti < times.length; ti++) {
+      var parts = times[ti].split(':');
+      var due = new Date(d.getFullYear(), d.getMonth(), d.getDate(), parseInt(parts[0], 10), parseInt(parts[1], 10));
+      if (due.getTime() > Date.now()) return due.getTime();
+    }
   }
   return Date.now() + 86400000;
 }
@@ -2929,25 +2933,45 @@ function renderCiCreate(root) {
   CI_DRAFT = CI_DRAFT || {
     target: 'me', subject: u.email,
     watchers: { type: 'circle', circleId: (myCircles()[0] || {}).id, emails: [] },
-    days: [1, 2, 3, 4, 5], time: '21:30', mode: 'daily', date: '',
-    intervalH: 0, graceMin: 15, safePlace: '', safeLat: null, safeLng: null, codeWord: ''
+    days: [1, 2, 3, 4, 5], times: ['21:30'], mode: 'daily', date: '',
+    intervalH: 0, graceMin: 30, safePlace: '', safeLat: null, safeLng: null,
+    codeWord: '', dueMode: 'ask', note: ''
   };
   var d = CI_DRAFT;
+  if (!Array.isArray(d.times) || !d.times.length) d.times = [d.time || '21:30'];
 
-  root.appendChild(el('label', 'lbl', 'Who is it for?'));
-  var whoRow = el('div', 'row');
-  var bMe = el('button', 'btn' + (d.target === 'me' ? ' primary' : ' ghost'), '🙋 For me');
-  var bReq = el('button', 'btn' + (d.target === 'other' ? ' primary' : ' ghost'), '🤝 Request for someone');
+  function iconCard(icon, title, sub) {
+    var c = el('div', 'icon-card');
+    var row = el('div', 'ic-row');
+    row.appendChild(el('div', 'ic-badge', icon));
+    var tt = el('div', 'ic-tt');
+    tt.appendChild(el('div', 'ic-t', title));
+    if (sub) tt.appendChild(el('div', 'ic-s', sub));
+    row.appendChild(tt);
+    c.appendChild(row);
+    return c;
+  }
+  function chip(text, on) { return el('button', 'big-chip' + (on ? ' on' : ''), text); }
+  function chipRow(card) {
+    var r = el('div', 'chip-row');
+    card.appendChild(r);
+    return r;
+  }
+
+  /* --- who is this for --- */
+  var whoCard = iconCard('\u21c4', 'Who is this for?',
+    'Create a check-in for yourself, or request one from someone in your circle (they must accept).');
+  var whoRow = chipRow(whoCard);
+  var bMe = chip('For me', d.target === 'me');
+  var bReq = chip('Request someone', d.target === 'other');
   whoRow.appendChild(bMe);
   whoRow.appendChild(bReq);
-  root.appendChild(whoRow);
-  var subjectSel = null;
+  var subjectWrap = el('div', null);
+  whoCard.appendChild(subjectWrap);
   function renderSubject() {
-    var old = root.querySelector('.subjectWrap');
-    if (old) old.remove();
+    subjectWrap.innerHTML = '';
     if (d.target !== 'other') return;
-    var wrap = el('div', 'subjectWrap');
-    wrap.appendChild(el('label', 'lbl', 'Request a check-in from'));
+    subjectWrap.appendChild(el('label', 'lbl', 'Request a check-in from'));
     var s = document.createElement('select');
     circleMembersOf(u.email).forEach(function (em) {
       if (isBlocked(em, u.email)) return;
@@ -2959,43 +2983,66 @@ function renderCiCreate(root) {
     });
     s.addEventListener('change', function () { d.subject = s.value; });
     d.subject = s.value || d.subject;
-    wrap.appendChild(s);
-    root.appendChild(wrap);
+    subjectWrap.appendChild(s);
   }
-  bMe.addEventListener('click', function () { d.target = 'me'; bMe.className = 'btn primary'; bReq.className = 'btn ghost'; renderSubject(); });
-  bReq.addEventListener('click', function () { d.target = 'other'; bReq.className = 'btn primary'; bMe.className = 'btn ghost'; renderSubject(); });
+  bMe.addEventListener('click', function () {
+    d.target = 'me'; bMe.classList.add('on'); bReq.classList.remove('on'); renderSubject();
+  });
+  bReq.addEventListener('click', function () {
+    d.target = 'other'; bReq.classList.add('on'); bMe.classList.remove('on'); renderSubject();
+  });
   renderSubject();
+  root.appendChild(whoCard);
 
-  root.appendChild(el('label', 'lbl', 'Watchers — who gets your location if you check in or miss'));
-  var wRow = el('div', 'seg');
-  [['circle', '💞 Whole circle'], ['members', '👥 Select neighbours'], ['sos', '🆘 SOS contacts']].forEach(function (w) {
-    var b = el('button', 'segbtn' + (d.watchers.type === w[0] ? ' active' : ''), w[1]);
+  /* --- alert who --- */
+  var alertCard = iconCard('\ud83d\udc65', 'Alert who',
+    'Whole circle, selected members, or SOS contacts. Watchers always get your location when you check in or if you miss.');
+  var alertRow = chipRow(alertCard);
+  var wBtns = {};
+  [['circle', 'Whole circle'], ['members', 'Selected members'], ['sos', 'SOS']].forEach(function (w) {
+    var b = chip(w[1], d.watchers.type === w[0]);
+    wBtns[w[0]] = b;
     b.addEventListener('click', function () {
       d.watchers.type = w[0];
-      var all = wRow.querySelectorAll('.segbtn');
-      for (var j = 0; j < all.length; j++) all[j].classList.remove('active');
-      b.classList.add('active');
+      for (var k in wBtns) wBtns[k].classList.toggle('on', k === w[0]);
       renderWatcherSub();
     });
-    wRow.appendChild(b);
+    alertRow.appendChild(b);
   });
-  root.appendChild(wRow);
   var wSub = el('div', null);
-  root.appendChild(wSub);
+  alertCard.appendChild(wSub);
   function renderWatcherSub() {
     wSub.innerHTML = '';
     if (d.watchers.type === 'circle') {
       var circles = myCircles();
-      if (!circles.length) { wSub.appendChild(el('p', 'form-hint', 'No circle yet — create one in Network. Any circle member will see your check-ins.')); return; }
-      var s = document.createElement('select');
+      if (!circles.length) {
+        var hint = el('div', 'choose-row');
+        hint.appendChild(el('span', 'cr-ico', '\ud83d\udc65'));
+        var hz = el('div', null);
+        hz.appendChild(el('div', 'ic-t', 'No circle yet'));
+        hz.appendChild(el('div', 'ic-s', 'Create one in Network — any circle member will see your check-ins.'));
+        hint.appendChild(hz);
+        wSub.appendChild(hint);
+        return;
+      }
+      var pick = el('div', 'choose-row');
+      pick.appendChild(el('span', 'cr-ico', '\ud83d\udc65'));
+      var pz = el('div', null);
+      pz.appendChild(el('div', 'ic-t', 'Choose a circle'));
+      var sel = document.createElement('select');
+      sel.className = 'cr-sel';
       circles.forEach(function (g) {
         var o = document.createElement('option');
         o.value = g.id; o.textContent = g.name;
         if (g.id === d.watchers.circleId) o.selected = true;
-        s.appendChild(o);
+        sel.appendChild(o);
       });
-      s.addEventListener('change', function () { d.watchers.circleId = s.value; });
-      wSub.appendChild(s);
+      sel.addEventListener('change', function () { d.watchers.circleId = sel.value; });
+      pz.appendChild(sel);
+      pz.appendChild(el('div', 'ic-s', 'Tap to pick who is alerted'));
+      pick.appendChild(pz);
+      pick.appendChild(el('span', 'cr-chev', '\u2304'));
+      wSub.appendChild(pick);
     } else if (d.watchers.type === 'members') {
       var chips = el('div', 'cats');
       var pool = circleMembersOf(u.email).concat([u.email === 'priya@estate.demo' ? 'raj@estate.demo' : 'priya@estate.demo']);
@@ -3017,119 +3064,180 @@ function renderCiCreate(root) {
     } else {
       var list = state.sosContacts[u.email] || [];
       if (!list.length) {
-        wSub.appendChild(el('p', 'form-hint', 'No SOS contacts yet — add them in Settings → SOS contacts.'));
+        wSub.appendChild(el('p', 'form-hint', 'No SOS contacts yet — add them in Profile \u2192 SOS contacts.'));
       } else {
         list.forEach(function (em) {
           var mu = findUser(em);
-          wSub.appendChild(el('p', 'form-hint', '🆘 ' + (mu ? mu.name : em)));
+          wSub.appendChild(el('p', 'form-hint', '\ud83c\udd98 ' + (mu ? mu.name : em)));
         });
       }
     }
   }
   renderWatcherSub();
+  root.appendChild(alertCard);
 
-  root.appendChild(el('label', 'lbl', 'When should we ping you?'));
-  var modeRow = el('div', 'seg');
-  [['daily', 'Recurring days'], ['once', 'One-off']].forEach(function (m) {
-    var b = el('button', 'segbtn' + (d.mode === m[0] ? ' active' : ''), m[1]);
-    b.addEventListener('click', function () {
-      d.mode = m[0];
-      var all = modeRow.querySelectorAll('.segbtn');
-      for (var j = 0; j < all.length; j++) all[j].classList.remove('active');
-      b.classList.add('active');
-      renderWhen();
-    });
-    modeRow.appendChild(b);
-  });
-  root.appendChild(modeRow);
+  /* --- when should we ping you --- */
+  var whenCard = iconCard('\ud83d\udd14', 'When should we ping you?', 'Weekdays and one or more times');
+  var whenRow = chipRow(whenCard);
+  var wdBtn = chip('Weekdays & times', d.mode === 'daily');
+  var ivBtn = chip('Every interval', d.mode === 'once');
+  whenRow.appendChild(wdBtn);
+  whenRow.appendChild(ivBtn);
   var whenWrap = el('div', null);
-  root.appendChild(whenWrap);
+  whenCard.appendChild(whenWrap);
   function renderWhen() {
     whenWrap.innerHTML = '';
     if (d.mode === 'daily') {
-      var days = el('div', 'days-row');
-      ['S', 'M', 'T', 'W', 'T', 'F', 'S'].forEach(function (lbl, i) {
-        var p = el('div', 'day-pill' + (d.days.indexOf(i) >= 0 ? ' on' : ''), lbl);
+      var days = el('div', 'day-pills');
+      [['Mon', 1], ['Tue', 2], ['Wed', 3], ['Thu', 4], ['Fri', 5], ['Sat', 6], ['Sun', 0]].forEach(function (dd) {
+        var p = el('button', 'day-pill2' + (d.days.indexOf(dd[1]) >= 0 ? ' on' : ''), dd[0]);
         p.addEventListener('click', function () {
-          var ix = d.days.indexOf(i);
-          if (ix >= 0) d.days.splice(ix, 1); else d.days.push(i);
-          p.className = 'day-pill' + (d.days.indexOf(i) >= 0 ? ' on' : '');
+          var ix = d.days.indexOf(dd[1]);
+          if (ix >= 0) d.days.splice(ix, 1); else d.days.push(dd[1]);
+          p.classList.toggle('on', d.days.indexOf(dd[1]) >= 0);
         });
         days.appendChild(p);
       });
       whenWrap.appendChild(days);
     } else {
+      var once = el('div', 'day-pills');
       var dt = document.createElement('input');
       dt.type = 'datetime-local';
       dt.addEventListener('change', function () { d.date = dt.value; });
-      whenWrap.appendChild(dt);
+      once.appendChild(dt);
+      whenWrap.appendChild(once);
     }
-    var t = document.createElement('input');
-    t.type = 'time';
-    t.value = d.time;
-    t.style.marginTop = '8px';
-    t.addEventListener('change', function () { d.time = t.value; });
-    whenWrap.appendChild(t);
+    d.times.forEach(function (tm, ix) {
+      var tRow = el('div', 'time-chip');
+      tRow.appendChild(el('span', 'tc-ico', '\ud83d\udd50'));
+      var t = document.createElement('input');
+      t.type = 'time';
+      t.value = tm;
+      t.addEventListener('change', function () { d.times[ix] = t.value; });
+      tRow.appendChild(t);
+      if (d.times.length > 1) {
+        var rm = el('button', 'tc-rm', '\u00d7');
+        rm.addEventListener('click', function () {
+          d.times.splice(ix, 1);
+          renderWhen();
+        });
+        tRow.appendChild(rm);
+      }
+      whenWrap.appendChild(tRow);
+    });
+    var addT = el('button', 'add-time', '\uff0b Add another time');
+    addT.addEventListener('click', function () {
+      d.times.push('08:00');
+      renderWhen();
+    });
+    whenWrap.appendChild(addT);
     var ih = document.createElement('input');
     ih.type = 'number';
-    ih.placeholder = 'Ping every N hours while out (optional)';
+    ih.placeholder = d.mode === 'daily'
+      ? 'Optional: also ping every N hours while out'
+      : 'Ping every N hours until you confirm';
     ih.min = '1';
-    ih.style.marginTop = '8px';
+    ih.value = d.intervalH || '';
+    ih.style.marginTop = '10px';
     ih.addEventListener('change', function () { d.intervalH = parseInt(ih.value, 10) || 0; });
     whenWrap.appendChild(ih);
   }
-  renderWhen();
-
-  root.appendChild(el('label', 'lbl', 'Grace period — how long to respond before we alert watchers'));
-  var grace = document.createElement('select');
-  [[5, '5 minutes'], [10, '10 minutes'], [15, '15 minutes (recommended)'], [30, '30 minutes'], [60, '1 hour']].forEach(function (g) {
-    var o = document.createElement('option');
-    o.value = g[0]; o.textContent = g[1];
-    if (g[0] === d.graceMin) o.selected = true;
-    grace.appendChild(o);
+  wdBtn.addEventListener('click', function () {
+    d.mode = 'daily'; wdBtn.classList.add('on'); ivBtn.classList.remove('on'); renderWhen();
   });
-  grace.addEventListener('change', function () { d.graceMin = parseInt(grace.value, 10); });
-  root.appendChild(grace);
+  ivBtn.addEventListener('click', function () {
+    d.mode = 'once'; ivBtn.classList.add('on'); wdBtn.classList.remove('on'); renderWhen();
+  });
+  renderWhen();
+  root.appendChild(whenCard);
 
-  root.appendChild(el('label', 'lbl', 'Safe place (optional) — where you\u2019ll be when you respond'));
+  /* --- grace window --- */
+  var graceCard = iconCard('\u23f3', 'Grace window',
+    'You have this long to respond after a check-in is due');
+  var graceRow = chipRow(graceCard);
+  [5, 10, 15, 30, 45, 60, 90, 120].forEach(function (g) {
+    var b = chip(g + ' min', d.graceMin === g);
+    b.addEventListener('click', function () {
+      d.graceMin = g;
+      var all = graceRow.querySelectorAll('.big-chip');
+      for (var j = 0; j < all.length; j++) all[j].classList.remove('on');
+      b.classList.add('on');
+    });
+    graceRow.appendChild(b);
+  });
+  root.appendChild(graceCard);
+
+  /* --- place optional --- */
+  var placeCard = iconCard('\ud83d\udccd', 'Place (optional)',
+    'Optional gate: verify you\u2019re at a saved place when you respond. Location sharing to your audience is separate and always on.');
   var sp = document.createElement('input');
   sp.type = 'text';
   sp.placeholder = 'e.g. Home, Gym, Office';
   sp.value = d.safePlace;
   sp.addEventListener('change', function () { d.safePlace = sp.value; });
-  root.appendChild(sp);
-  var saveLoc = el('button', 'btn ghost', '📍 Save my current place');
+  placeCard.appendChild(sp);
+  placeCard.appendChild(el('p', 'form-hint', 'Save places from Walk With Me or your circle to use here.'));
+  var saveLoc = el('button', 'btn ghost small2', '\ud83d\udccd Save my current place');
   saveLoc.addEventListener('click', function () {
     if (!lastFix) { toast('No location yet', true); return; }
     d.safeLat = lastFix.lat;
     d.safeLng = lastFix.lng;
     if (!d.safePlace) d.safePlace = 'My current place';
     sp.value = d.safePlace;
-    toast('📍 Place saved');
+    toast('\ud83d\udccd Place saved');
   });
-  root.appendChild(saveLoc);
+  placeCard.appendChild(saveLoc);
+  root.appendChild(placeCard);
 
-  root.appendChild(el('label', 'lbl', 'Confirm code word (optional) — shared privately with watchers'));
+  /* --- when it's due --- */
+  var dueCard = iconCard('\u25c9', 'When it\u2019s due',
+    'Pick a saved place above to enable confirm-when-at-place. Watchers still get your location on check-in or miss.');
+  var dueRow = chipRow(dueCard);
+  var askBtn = chip('Ask me', d.dueMode !== 'atplace');
+  var atBtn = chip('Confirm when at place', d.dueMode === 'atplace');
+  dueRow.appendChild(askBtn);
+  dueRow.appendChild(atBtn);
+  askBtn.addEventListener('click', function () { d.dueMode = 'ask'; askBtn.classList.add('on'); atBtn.classList.remove('on'); });
+  atBtn.addEventListener('click', function () {
+    if (!d.safePlace) { toast('Save a place first to confirm-when-at-place', true); return; }
+    d.dueMode = 'atplace'; atBtn.classList.add('on'); askBtn.classList.remove('on');
+  });
+  root.appendChild(dueCard);
+
+  /* --- verification --- */
+  var verCard = iconCard('\ud83d\udee1\ufe0f', 'Verification', 'Optional shared phrases (comma-separated)');
   var cw = document.createElement('input');
   cw.type = 'text';
-  cw.placeholder = 'e.g. SUNFLOWER';
+  cw.placeholder = 'e.g. blue door, all good';
   cw.value = d.codeWord;
-  cw.addEventListener('change', function () { d.codeWord = cw.value.trim().toUpperCase(); });
-  root.appendChild(cw);
+  cw.addEventListener('change', function () { d.codeWord = cw.value.trim(); });
+  verCard.appendChild(cw);
+  root.appendChild(verCard);
 
-  var go = el('button', 'btn primary', '✅ Create check-in');
+  /* --- note --- */
+  var noteCard = el('div', 'icon-card');
+  var note = document.createElement('textarea');
+  note.placeholder = 'Add a note (e.g. evening jog)';
+  note.value = d.note || '';
+  note.addEventListener('change', function () { d.note = note.value.trim(); });
+  noteCard.appendChild(note);
+  root.appendChild(noteCard);
+
+  var go = el('button', 'btn primary save-ci', '\ud83d\udd50 Save check-in');
   go.addEventListener('click', function () {
     var ci = {
       id: uid(), forEmail: d.target === 'me' ? u.email : d.subject,
       forName: (findUser(d.target === 'me' ? u.email : d.subject) || {}).name || '?',
       byEmail: u.email, byName: u.name,
       watchers: JSON.parse(JSON.stringify(d.watchers)),
-      days: d.days.slice(), time: d.time, mode: d.mode, dueTs: 0,
+      days: d.days.slice(), time: d.times[0], times: d.times.slice(),
+      mode: d.mode, dueTs: 0,
       intervalH: d.intervalH, graceMin: d.graceMin,
       safePlace: d.safePlace, safeLat: d.safeLat, safeLng: d.safeLng,
-      codeWord: d.codeWord, created: Date.now(), active: true, history: []
+      codeWord: d.codeWord, dueMode: d.dueMode, note: d.note || '',
+      created: Date.now(), active: true, history: []
     };
-    if (ci.mode === 'once') {
+    if (ci.mode !== 'daily') {
       if (!d.date) { toast('Pick a date & time for the one-off check-in', true); return; }
       ci.dueTs = new Date(d.date).getTime();
     }
@@ -3138,10 +3246,10 @@ function renderCiCreate(root) {
     save();
     CI_DRAFT = null;
     renderCiContent(root);
-    toast('✅ Check-in set — next ping ' + fmtDT(ci.nextDue));
+    toast('\u2705 Check-in set \u2014 next ping ' + fmtDT(ci.nextDue));
   });
   root.appendChild(go);
-  root.appendChild(el('p', 'form-hint', 'Watchers always get your location when you check in — and if you miss one, they get your location plus a missed-check-in alert.'));
+  root.appendChild(el('p', 'form-hint', 'Watchers always get your location when you check in \u2014 and if you miss one, they get your location plus a missed-check-in alert.'));
 }
 
 function watcherEmails(ci) {
@@ -3157,7 +3265,17 @@ function renderCiMine(root) {
   var mine = state.checkins.filter(function (c) { return c.forEmail === u.email; })
     .sort(function (a, b) { return b.created - a.created; });
   if (!mine.length) {
-    root.appendChild(el('div', 'empty', 'No check-ins yet. Create one — it takes 30 seconds.'));
+    var em = el('div', 'ci-empty');
+    em.appendChild(el('div', 'e-ico', '\u23f0'));
+    em.appendChild(el('div', 'e-t', 'Nothing for you to confirm yet'));
+    em.appendChild(el('div', 'e-s', 'Mine is for check-ins you respond to. Create one for yourself, or accept an invite when someone asks you to check in.'));
+    var cta = el('button', 'btn primary e-cta', 'Create a check-in');
+    cta.addEventListener('click', function () {
+      ciTab = 'create';
+      renderCiContent(root);
+    });
+    em.appendChild(cta);
+    root.appendChild(em);
     return;
   }
   mine.forEach(function (ci) {
@@ -3574,7 +3692,17 @@ function walkWithMeModal() {
     sel.appendChild(o);
   });
   box.appendChild(sel);
-  box.appendChild(el('p', 'form-hint', 'Watchers see your position update live and get alerted if you stop sharing or go offline mid-walk.'));
+
+  var list = el('div', 'wl-checkcard');
+  [['Pick a destination or just start walking'],
+   ['Choose who can watch, circle members or SOS contacts'],
+   ['End the walk anytime; history stays on your Walk With Me hub']].forEach(function (item) {
+    var row = el('div', 'wl-check');
+    row.appendChild(el('span', 'wl-ck', '\u2713'));
+    row.appendChild(el('span', null, item[0]));
+    list.appendChild(row);
+  });
+  box.appendChild(list);
 
   var go = el('button', 'btn primary walk-cta', '\ud83d\udeb6 Start walk');
   go.addEventListener('click', function () {

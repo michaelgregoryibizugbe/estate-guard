@@ -569,3 +569,50 @@ select { background: var(--bg2); color: var(--text); border: 1px solid var(--lin
   justify-content: center; font-size: 18px; z-index: 2; }
 .walk-cta { width: 100%; padding: 14px; font-size: 15px; }
 .walk-note { text-align: center; margin-top: 10px; }
+
+/* ================= check-in create (Wahala cards) ================= */
+.icon-card { background: var(--card2); border: 1px solid var(--line2); border-radius: 16px;
+  padding: 14px; margin-bottom: 12px; }
+.ic-row { display: flex; gap: 12px; align-items: flex-start; }
+.ic-badge { width: 40px; height: 40px; border-radius: 12px; background: #2a2508; color: var(--yellow);
+  display: flex; align-items: center; justify-content: center; font-size: 18px; flex: none; }
+.ic-tt { flex: 1; min-width: 0; }
+.ic-t { font-size: 16px; font-weight: 800; }
+.ic-s { font-size: 12.5px; color: var(--muted); line-height: 1.45; margin-top: 3px; }
+.chip-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.big-chip { padding: 10px 18px; border-radius: 999px; background: var(--bg2);
+  border: 1px solid var(--line2); font-weight: 700; font-size: 14px; color: var(--text); }
+.big-chip.on { background: var(--yellow); color: #1a1a05; border-color: var(--yellow); }
+.day-pills { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.day-pill2 { padding: 9px 16px; border-radius: 999px; background: var(--bg2);
+  border: 1px solid var(--line2); font-weight: 700; font-size: 13px; color: var(--text); }
+.day-pill2.on { background: var(--yellow); color: #1a1a05; border-color: transparent; }
+.time-chip { display: flex; align-items: center; gap: 10px; border: 1px solid var(--line2);
+  background: var(--bg2); border-radius: 14px; padding: 6px 12px; margin-top: 10px; }
+.tc-ico { font-size: 18px; flex: none; }
+.time-chip input { flex: 1; background: transparent; border: 0; color: var(--text);
+  font-size: 15px; font-weight: 700; padding: 8px 0; }
+.tc-rm { background: transparent; border: 0; color: var(--muted); font-size: 18px; padding: 0 4px; }
+.add-time { background: transparent; border: 0; color: var(--yellow); font-weight: 700;
+  font-size: 14px; margin-top: 12px; padding: 0; }
+.choose-row { display: flex; align-items: center; gap: 12px; background: var(--bg2);
+  border: 1px solid var(--line2); border-radius: 14px; padding: 12px; margin-top: 12px; }
+.cr-ico { font-size: 18px; flex: none; }
+.choose-row .ic-t { font-size: 14px; }
+.cr-sel { margin-top: 4px; width: 100%; }
+.cr-chev { color: var(--muted); font-size: 18px; flex: none; }
+.small2 { margin-top: 10px; padding: 8px 14px; font-size: 13px; }
+.save-ci { width: 100%; padding: 15px; font-size: 15px; margin-top: 6px; }
+.ci-empty { text-align: center; padding: 34px 10px; }
+.ci-empty .e-ico { font-size: 42px; margin-bottom: 10px; }
+.ci-empty .e-t { font-size: 18px; font-weight: 800; }
+.ci-empty .e-s { color: var(--muted); font-size: 13.5px; line-height: 1.5; margin: 8px auto 16px; max-width: 300px; }
+.ci-empty .e-cta { padding: 14px 24px; font-size: 15px; }
+
+/* ================= walk checklist ================= */
+.wl-checkcard { background: var(--card2); border: 1px solid var(--line2); border-radius: 14px;
+  padding: 14px; margin: 12px 0; }
+.wl-check { display: flex; gap: 10px; align-items: flex-start; font-size: 13.5px;
+  line-height: 1.45; margin-bottom: 10px; }
+.wl-check:last-child { margin-bottom: 0; }
+.wl-ck { color: var(--yellow); font-weight: 800; flex: none; }
