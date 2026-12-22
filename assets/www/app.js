@@ -103,44 +103,12 @@ var ESTATE = { lat: 6.4459, lng: 3.5470, name: 'Harmony Haven Estate', full: 'Ha
   hotline: ['0806 483 9584', '0802 304 4753', '0812 319 5415'],
   assoc: 'Harmony Haven Residents Association', tagline: 'Drive slow. Live safe. Obey the rules.' };
 
-var DEFAULT_RULES = [
-  { id: 'rule-1', text: 'Speed limit is 20 km/h. Drive slowly, children at play.', hi: ['20 km/h'] },
-  { id: 'rule-2', text: 'Gate closes by 10 p.m and opens by 6 a.m.', hi: ['10 p.m', '6 a.m'] },
-  { id: 'rule-3', text: 'No unauthorised parking within the estate premises. Fine: N50K', hi: ['N50K'] },
-  { id: 'rule-4', text: 'No hawking. No loitering. No thoroughfare within the estate.', hi: [] },
-  { id: 'rule-5', text: 'No selling of drugs or harmful substances within the estate.', hi: [] },
-  { id: 'rule-6', text: 'No dumping of refuse. Use the approved bins only.', hi: [] },
-  { id: 'rule-7', text: 'Commercial okada and tricycles are strictly not allowed.', hi: [] },
-  { id: 'rule-8', text: 'Residents must always pay their estate dues on time.', hi: [] },
-  { id: 'rule-9', text: 'Quiet hours are 11 p.m to 6 a.m. No hooting or loud music.', hi: ['11 p.m to 6 a.m'] },
-  { id: 'rule-10', text: 'Report any suspicious activity to the estate security.', hi: [] }
-];
 
-function defaultNotices() {
-  var d = new Date(Date.now() + 2 * 86400000);
-  var mon = ['January','February','March','April','May','June','July','August','September','October','November','December'][d.getMonth()];
-  var start = d.getDate() + suffixDay(d.getDate()) + ' ' + mon + ', ' + d.getFullYear();
-  return [{
-    id: 'notice-1', ts: Date.now(), by: 'admin@estate.demo', byName: 'Estate Security', active: true,
-    to: 'All Residents, Visitors and Road Users',
-    subject: 'Closure of Olugborogan Access Road',
-    start: start, window: '12:00 AM to 6:00 AM',
-    body: 'Following recent security attacks, the Olugborogan access road will be closed daily from 12:00 AM to 6:00 AM, with all entry and exit through the main entrance on Orchid Road.'
-  }];
-}
 function suffixDay(n) {
   if (n % 100 >= 11 && n % 100 <= 13) return 'th';
   return n % 10 === 1 ? 'st' : n % 10 === 2 ? 'nd' : n % 10 === 3 ? 'rd' : 'th';
 }
 
-var DEFAULT_CHECKPOINTS = [
-  { id: 'ESTATE-CP1', name: 'Main Gate',       lat: 6.44670, lng: 3.54620 },
-  { id: 'ESTATE-CP2', name: 'Guard House',     lat: 6.44620, lng: 3.54680 },
-  { id: 'ESTATE-CP3', name: 'Block A Lift Lobby', lat: 6.44560, lng: 3.54760 },
-  { id: 'ESTATE-CP4', name: 'Car Park B2',     lat: 6.44530, lng: 3.54650 },
-  { id: 'ESTATE-CP5', name: 'Playground',      lat: 6.44550, lng: 3.54810 },
-  { id: 'ESTATE-CP6', name: 'Rear Service Gate', lat: 6.44660, lng: 3.54790 }
-];
 
 function CPS() { return state.checkpoints; }
 
@@ -154,38 +122,34 @@ function defaultGroups() {
 
 function seedState() {
   var s = {
-    users: [
-      { id: 'u-admin', tags: [], name: 'Admin', email: 'admin@estate.demo', role: 'admin', bioEnabled: true, active: true },
-      { id: 'u-james', tags: [], name: 'James Lim', email: 'james@estate.demo', role: 'guard', bioEnabled: true, active: true },
-      { id: 'u-sam', tags: [], name: 'Sam Okafor', email: 'sam@estate.demo', role: 'guard', bioEnabled: false, active: true },
-      { id: 'u-priya', tags: [], name: 'Priya Nair', email: 'priya@estate.demo', role: 'resident', bioEnabled: false, active: true },
-      { id: 'u-wei', tags: [], name: 'Wei Ming', email: 'wei@estate.demo', role: 'resident', bioEnabled: false, active: true },
-      { id: 'u-raj', tags: [], name: 'Raj Nair', email: 'raj@estate.demo', role: 'resident', bioEnabled: false, active: true },
-      { id: 'u-sara', tags: [], name: 'Sara Osei', email: 'sara@estate.demo', role: 'resident', bioEnabled: false, active: true }
-    ],
+    version: SCHEMA_VERSION,
+    users: [],
     session: null,
-    checkpoints: JSON.parse(JSON.stringify(DEFAULT_CHECKPOINTS)),
+    checkpoints: [],
     scans: [],
     alarms: [],
     messages: [],
-    groups: defaultGroups(),
+    groups: [{ id: 'g-estate', kind: 'estate', name: 'Harmony Haven Estate', code: 'HH-EST1',
+      desc: 'Everyone in the estate — all residents, guards and management.', members: [], createdBy: null }],
     reports: [],
     liveShares: [],
     checkins: [],
     checkinBlocks: [],
-    sosContacts: { 'priya@estate.demo': ['raj@estate.demo'], 'wei@estate.demo': ['priya@estate.demo'] },
+    sosContacts: {},
     areaAlerts: [],
     alertsSeen: {},
     dutyStatus: {},
     dutyLog: [],
-    rootAdmins: [],
     mapNews: [],
     cloudSyncedAt: null,
     registeredBio: [],
+    rootAdmins: [],
+    tombstones: [],
     streak: { count: 0, lastDay: null },
     ambassador: false,
-    drafts: [],
-    followTags: ['LagosTraffic', 'SafetyAlert'],
+    rtAlerts: {},
+    rules: [],
+    notices: [],
     demoSeeded: false
   };
   return s;
@@ -206,7 +170,7 @@ function seedState() {
  *   v10 = map news geolocated around the estate + Lekki copy (current)
  * Old states are backed up under <STATE_KEY>.backup.<version> first.
  */
-var SCHEMA_VERSION = 11;
+var SCHEMA_VERSION = 12;
 
 var DEFAULT_PREFS = {
   tapMapReport: true,
@@ -230,11 +194,10 @@ function ensureCoreArrays(s) {
   if (!Array.isArray(s.followTags)) s.followTags = [];
   if (!s.dutyStatus || typeof s.dutyStatus !== 'object') s.dutyStatus = {};
   if (!Array.isArray(s.rootAdmins)) s.rootAdmins = [];
+  if (!Array.isArray(s.tombstones)) s.tombstones = [];
   (s.users || []).forEach(function (u) { if (!Array.isArray(u.tags)) u.tags = []; });
   if (!s.alertsSeen || typeof s.alertsSeen !== 'object') s.alertsSeen = {};
-  if (!Array.isArray(s.checkpoints) || !s.checkpoints.length) {
-    s.checkpoints = JSON.parse(JSON.stringify(DEFAULT_CHECKPOINTS));
-  }
+  if (!Array.isArray(s.checkpoints)) s.checkpoints = [];
   if (typeof s.demoSeeded !== 'boolean') s.demoSeeded = false;
   if (!s.streak || typeof s.streak !== 'object') s.streak = { count: 0, lastDay: null };
   if (s.streak.count === undefined) s.streak.count = 0;
@@ -247,11 +210,37 @@ function ensureCoreArrays(s) {
     if (s.prefs[k] === undefined) s.prefs[k] = DEFAULT_PREFS[k];
   });
   if (!s.rtAlerts || typeof s.rtAlerts !== 'object') s.rtAlerts = {};
-  if (!Array.isArray(s.rules) || !s.rules.length) s.rules = JSON.parse(JSON.stringify(DEFAULT_RULES));
-  if (!Array.isArray(s.notices)) s.notices = defaultNotices();
+  if (!Array.isArray(s.rules)) s.rules = [];
+  if (!Array.isArray(s.notices)) s.notices = [];
 }
 
 var MIGRATIONS = {
+  11: function (s) { /* v11 -> v12: remove demo estate data, tombstones for cloud deletes */
+    var users = s.users || [];
+    var demoOnly = users.length > 0 && users.every(function (u) { return /@estate\.demo$/.test(u.email); });
+    if (demoOnly) {
+      ['scans', 'reports', 'messages', 'alarms', 'notices', 'rules', 'checkpoints',
+       'liveShares', 'checkins', 'checkinBlocks', 'areaAlerts', 'dutyLog'].forEach(function (k) { s[k] = []; });
+      s.users = [];
+      s.dutyStatus = {};
+      s.sosContacts = {};
+      s.registeredBio = [];
+      s.session = null;
+      s.groups = [];
+      s.streak = { count: 0, lastDay: null };
+      s.rootAdmins = (s.rootAdmins || []).filter(function (e) { return !/@estate\.demo$/.test(e); });
+    }
+    s.groups = (s.groups || []).filter(function (g) {
+      var real = (g.members || []).some(function (m) { return !/@estate\.demo$/.test(m); });
+      return real;
+    });
+    if (!s.groups.some(function (g) { return g.kind === 'estate' && /harmony/i.test(g.name || ''); })) {
+      s.groups.unshift({ id: 'g-estate', kind: 'estate', name: 'Harmony Haven Estate', code: 'HH-EST1',
+        desc: 'Everyone in the estate — all residents, guards and management.', members: [], createdBy: null });
+    }
+    if (!Array.isArray(s.tombstones)) s.tombstones = [];
+    return s;
+  },
   10: function (s) { /* v10 -> v11: rbac - root admins, member tags */
     if (!Array.isArray(s.rootAdmins)) s.rootAdmins = [];
     (s.users || []).forEach(function (u) { if (!Array.isArray(u.tags)) u.tags = []; });
@@ -309,8 +298,8 @@ var MIGRATIONS = {
     if (!s.rtAlerts || typeof s.rtAlerts !== 'object') s.rtAlerts = {};
   },
   7: function (s) { /* v7 -> v8: estate rules + official security notices + Harmony Haven rebrand */
-    if (!Array.isArray(s.rules) || !s.rules.length) s.rules = JSON.parse(JSON.stringify(DEFAULT_RULES));
-    if (!Array.isArray(s.notices)) s.notices = defaultNotices();
+    if (!Array.isArray(s.rules)) s.rules = [];
+    if (!Array.isArray(s.notices)) s.notices = [];
     s.groups.forEach(function (g) {
       if (g.name === 'Greenview Estate') { g.name = 'Harmony Haven Estate'; g.code = 'HH-EST1'; }
       if (g.name === 'Greenview MCST') { g.name = 'Harmony Haven Residents Assoc'; g.code = 'HH-RA'; }
@@ -571,6 +560,8 @@ $('btnOtpVerify').addEventListener('click', function () {
     state.users.push(pendingNew);
     u = pendingNew;
     pendingNew = null;
+    var eg = state.groups.filter(function (g) { return g.kind === 'estate'; })[0];
+    if (eg && eg.members.indexOf(u.email) < 0) eg.members.push(u.email);
   } else {
     u = findUser(pendingOtp.email);
   }
@@ -1989,7 +1980,7 @@ function renderCircleMap(g) {
 /* ================= cloud store (Phase 0 - Firebase REST, zero native deps) ================= */
 var CLOUD_KEY = 'eg_cloud_auth_v1';
 var ESTATE_ID = 'harmony-haven';
-var SYNC_COLLS = ['users', 'scans', 'reports', 'messages', 'notices', 'rules', 'checkpoints', 'checkins', 'alarms', 'sosContacts'];
+var SYNC_COLLS = ['users', 'scans', 'reports', 'messages', 'notices', 'rules', 'checkpoints', 'checkins', 'alarms', 'groups', 'areaAlerts', 'liveShares', 'checkinBlocks', 'dutyLog', 'tombstones'];
 var cloudSyncing = false;
 
 function cloudCfg() { return (typeof window !== 'undefined' && window.EG_FIREBASE_CONFIG) || null; }
@@ -2118,13 +2109,13 @@ function cloudWipeAll() {
 function freshEstate() {
   var me = state.session;
   var admin = me ? findUser(me.email) : null;
+  var keepRoots = (state.rootAdmins || []).filter(function (e) { return admin && e === admin.email; });
   var s = seedState();
   s.version = SCHEMA_VERSION;
-  s.rules = JSON.parse(JSON.stringify(DEFAULT_RULES));
-  s.notices = [];
+  s.rootAdmins = keepRoots;
   s.users = admin ? [admin] : [];
   s.session = me || null;
-  s.demoSeeded = false;
+  if (admin) s.groups[0].members = [admin.email];
   state = s;
   save();
 }
@@ -2162,6 +2153,12 @@ function docPath(cfg, coll, id) {
   return collPath(cfg, coll) + '/' + encodeURIComponent(id);
 }
 function docTs(doc) { return doc && typeof doc.ts === 'number' ? doc.ts : 0; }
+function tombstone(coll, id) {
+  state.tombstones = state.tombstones || [];
+  state.tombstones.push({ id: uid(), coll: coll, targetId: id, ts: Date.now() });
+  var arr = state[coll];
+  if (Array.isArray(arr)) state[coll] = arr.filter(function (d) { return !d || d.id !== id; });
+}
 function cloudPushAll() {
   var cfg = cloudCfg();
   var a = cloudAuth();
@@ -2228,6 +2225,15 @@ function cloudPullAll() {
           var id = decodeURIComponent(parts[parts.length - 1]);
           var doc = fromFsFields(d.fields);
           doc.id = id;
+          if (coll === 'tombstones') {
+            if (!doc || !doc.targetId || !doc.coll) return;
+            state.tombstones = state.tombstones || [];
+            if (!state.tombstones.some(function (t) { return t.targetId === doc.targetId; })) {
+              state.tombstones.push(doc);
+            }
+            return;
+          }
+          if (state.tombstones.some(function (t) { return t.targetId === id; })) return;
           if (coll === 'sosContacts') {
             if (doc.email && Array.isArray(doc.contacts)) {
               state.sosContacts[doc.email] = doc.contacts;
@@ -2253,7 +2259,16 @@ function cloudPullAll() {
     })
     .catch(function () { return 0; }));
   return Promise.all(pulls).then(function (res) {
-    return res.reduce(function (x, y) { return x + y; }, 0);
+    var n = res.reduce(function (x, y) { return x + y; }, 0);
+    (state.tombstones || []).forEach(function (t) {
+      var arr = state[t.coll];
+      if (Array.isArray(arr)) {
+        var before = arr.length;
+        state[t.coll] = arr.filter(function (d) { return !d || d.id !== t.targetId; });
+        n += before - state[t.coll].length;
+      }
+    });
+    return n;
   });
 }
 function cloudSyncNow() {
@@ -2380,7 +2395,7 @@ function renderAccessCard() {
   var card = el('div', 'card');
   card.appendChild(el('h3', null, 'Access control'));
   var pills = el('div', 'chip-row tight');
-  [['roster', 'Guard roster'], ['codes', 'Guard codes'], ['roles', 'Roles and tags'], ['root', 'Root admins']].forEach(function (p) {
+  [['roster', 'Guard roster'], ['codes', 'Guard codes'], ['roles', 'Roles and tags'], ['groups', 'Groups'], ['root', 'Root admins']].forEach(function (p) {
     var b = el('button', 'btn small' + (accessTab === p[0] ? ' primary' : ' ghost2'), p[1]);
     b.addEventListener('click', function () { accessTab = p[0]; renderAccessCard(); });
     pills.appendChild(b);
@@ -2418,6 +2433,43 @@ function renderAccessCard() {
     if (!hasRole(me, 'admin')) {
       card.appendChild(el('p', 'muted small', 'Only admins and the root admin can change roles and tags'));
     } else {
+      var addHead = el('div', 'user-row');
+      addHead.appendChild(el('span', null, 'Add an account'));
+      card.appendChild(addHead);
+      var an = document.createElement('input');
+      an.type = 'text'; an.placeholder = 'Full name';
+      var ae = document.createElement('input');
+      ae.type = 'email'; ae.placeholder = 'email';
+      var asel = document.createElement('select');
+      asel.className = 'sel';
+      ['resident', 'guard', 'security_coordinator', 'admin'].forEach(function (r) {
+        var o = document.createElement('option');
+        o.value = r; o.textContent = ROLE_LABEL[r];
+        if (r === 'resident') o.selected = true;
+        asel.appendChild(o);
+      });
+      var abtn = el('button', 'btn ghost2', 'Add');
+      abtn.addEventListener('click', function () {
+        var nm = an.value.trim(), em = ae.value.trim().toLowerCase();
+        if (nm.length < 2) { toast('Enter the full name', true); return; }
+        if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em)) { toast('Enter a valid email', true); return; }
+        if (findUser(em)) { toast('That email already has an account', true); return; }
+        var nu = { id: uid(), tags: [], name: nm, email: em, role: asel.value, bioEnabled: false, active: true };
+        state.users.push(nu);
+        var eg = state.groups.filter(function (g) { return g.kind === 'estate'; })[0];
+        if (eg && eg.members.indexOf(em) < 0) eg.members.push(em);
+        save();
+        renderAccessCard();
+        toast(nm + ' added as ' + ROLE_LABEL[asel.value]);
+      });
+      var addRow = el('div', 'row');
+      addRow.appendChild(an); addRow.appendChild(ae);
+      card.appendChild(addRow);
+      var addRow2 = el('div', 'row');
+      addRow2.appendChild(asel); addRow2.appendChild(abtn);
+      card.appendChild(addRow2);
+      var hr = el('p', 'muted small', 'Accounts below — change role, attach tags, or remove');
+      card.appendChild(hr);
       state.users.forEach(function (x) {
         var row = el('div', 'user-row');
         row.appendChild(el('span', null, x.name + ' · ' + x.email));
@@ -2437,6 +2489,22 @@ function renderAccessCard() {
           toast(x.name + ' is now ' + ROLE_LABEL[sel.value]);
         });
         row.appendChild(sel);
+        if (x.email !== me.email) {
+          var del = el('button', 'btn small danger', 'Remove');
+          del.addEventListener('click', function () {
+            if (!confirm('Remove ' + x.name + ' from the estate? Their account and group memberships are deleted.')) return;
+            tombstone('users', x.id);
+            (state.groups || []).forEach(function (g) {
+              g.members = g.members.filter(function (m) { return m !== x.email; });
+            });
+            delete state.dutyStatus[x.email];
+            delete state.sosContacts[x.email];
+            save();
+            renderAccessCard();
+            toast(x.name + ' removed');
+          });
+          row.appendChild(del);
+        }
         card.appendChild(row);
         var tagRow = el('div', 'chip-row tight');
         Object.keys(TAG_DEFS).forEach(function (t) {
@@ -2453,6 +2521,40 @@ function renderAccessCard() {
         });
         card.appendChild(tagRow);
       });
+    }
+  }
+
+  if (accessTab === 'groups') {
+    if (!hasRole(me, 'admin')) {
+      card.appendChild(el('p', 'muted small', 'Only admins and the root admin can manage groups'));
+    } else {
+      (state.groups || []).forEach(function (g) {
+        card.appendChild(el('p', null, g.name + ' · ' + (g.kind === 'estate' ? 'Estate' : g.kind === 'committee' ? 'Committee' : 'Circle') + ' · ' + g.members.length + ' member' + (g.members.length === 1 ? '' : 's') + ' · code ' + (g.code || '-')));
+        g.members.slice().forEach(function (m) {
+          var mm = findUser(m);
+          var row = el('div', 'user-row');
+          row.appendChild(el('span', null, mm ? mm.name : m));
+          var rm = el('button', 'btn small ghost2', 'Remove');
+          rm.addEventListener('click', function () {
+            g.members = g.members.filter(function (q) { return q !== m; });
+            save();
+            renderAccessCard();
+            toast('Removed from ' + g.name);
+          });
+          row.appendChild(rm);
+          card.appendChild(row);
+        });
+        var dg = el('button', 'btn small danger', 'Delete ' + g.name);
+        dg.addEventListener('click', function () {
+          if (!confirm('Delete the group ' + g.name + '? Its chat history stays but the group and its codes go.')) return;
+          tombstone('groups', g.id);
+          save();
+          renderAccessCard();
+          toast(g.name + ' deleted');
+        });
+        card.appendChild(dg);
+      });
+      if (!(state.groups || []).length) card.appendChild(el('p', 'muted small', 'No groups yet'));
     }
   }
 
@@ -2842,16 +2944,9 @@ $('btnExport').addEventListener('click', function () {
   showModal('Export data (JSON)', box);
 });
 
-$('btnSeed').addEventListener('click', function () {
-  loadDemoActivity();
-  save();
-  switchTab(currentTab);
-  toast('Demo activity loaded');
-});
-
 $('btnReset').addEventListener('click', function () {
   var box = el('div');
-  box.appendChild(el('p', null, 'This erases all demo data on this device and restores the starter accounts. Continue?'));
+  box.appendChild(el('p', null, 'This wipes everything on this device — accounts, patrols, reports, chats — and starts from an empty estate. Continue?'));
   var b = el('button', 'btn danger', 'Yes, reset everything');
   b.addEventListener('click', function () {
     try {
@@ -2870,9 +2965,9 @@ $('btnReset').addEventListener('click', function () {
 
 $('btnFresh').addEventListener('click', function () {
   var u = currentUser();
-  if (!u || u.role !== 'admin') { toast('Admin only', true); return; }
+  if (!u || !hasRole(u, 'admin')) { toast('Admin only', true); return; }
   var box = el('div');
-  box.appendChild(el('p', null, 'This erases all demo accounts and activity on this device (scans, reports, messages, alarms, check-ins, notices) and keeps only your admin account, the estate rules and the patrol checkpoints. If you are signed in to the cloud, the stale demo documents are also deleted there, then the fresh estate is synced. This cannot be undone. Continue?'));
+  box.appendChild(el('p', null, 'This wipes every account and all activity on this device, keeps only your own admin account, and — if signed in to the cloud — deletes the stale documents there, then syncs the clean estate. This cannot be undone. Continue?'));
   var b = el('button', 'btn danger', 'Yes, start fresh estate');
   b.addEventListener('click', function () {
     $('modal').classList.add('hidden');
@@ -2896,81 +2991,11 @@ $('btnFresh').addEventListener('click', function () {
 (function () {
   try {
     var u0 = currentUser();
-    if (!u0 || u0.role !== 'admin') $('btnFresh').classList.add('hidden');
+    if (!u0 || !hasRole(u0, 'admin')) $('btnFresh').classList.add('hidden');
   } catch (e) {}
 })();
 
 /* ================= demo activity seeder ================= */
-function loadDemoActivity() {
-  var now = Date.now();
-  var guards = ['james@estate.demo'];
-  var gNames = { 'james@estate.demo': 'James Lim' };
-  var dayTs = function (hoursAgo) { return now - hoursAgo * 3600 * 1000; };
-  for (var d = 3; d >= 1; d--) {
-    for (var i = 0; i < CPS().length; i++) {
-      var cp = CPS()[i];
-      var ts = dayTs(d * 24 - (i * 1.2) - 6);
-      state.scans.push({
-        id: uid(), cpId: cp.id, cpName: cp.name,
-        guardEmail: guards[0], guardName: gNames[guards[0]],
-        lat: cp.lat + (Math.random() - 0.5) * 0.0002,
-        lng: cp.lng + (Math.random() - 0.5) * 0.0002,
-        acc: 8, approx: false, ts: ts, shift: shiftOf(ts), photoId: null
-      });
-    }
-  }
-  var mk = function (author, email, role, text, hoursAgo) {
-    state.messages.push({ id: uid(), author: email, authorName: author, role: role, kind: 'text', text: text, ts: dayTs(hoursAgo) });
-  };
-  mk('Priya Nair', 'priya@estate.demo', 'resident', 'Hi all — noticed the carpark B2 light is flickering again. Anyone else?', 26);
-  mk('Wei Ming', 'wei@estate.demo', 'resident', 'Yes, reported it last week. @guards can this be escalated?', 25);
-  mk('James Lim', 'james@estate.demo', 'guard', 'Noted Priya — logged with management, contractor coming Friday morning.', 24);
-  mk('Admin', 'admin@estate.demo', 'admin', 'Reminder: town hall this Saturday 10am at the function room.', 8);
-  mk('Priya Nair', 'priya@estate.demo', 'resident', 'Circle — dinner at ours Sunday 6pm?', 5);
-  mk('Raj Nair', 'raj@estate.demo', 'resident', 'Bringing dessert! And I can pick up Dad from the airport at 4.', 4.5);
-  mk('Admin', 'admin@estate.demo', 'admin', 'Committee: security vendor quotes reviewed — decision at next meeting.', 3);
-  state.reports.push(
-    { id: uid(), by: 'wei@estate.demo', byName: 'Wei Ming', cat: 'Suspicious', text: 'Two men trying car doors in Car Park B2 around 10pm. Described as hoodies, left in a white van.', lat: 6.44530, lng: 3.54650, ts: dayTs(5), up: ['priya@estate.demo', 'sara@estate.demo', 'raj@estate.demo'], down: [], photoId: null, dist: '200m' },
-    { id: uid(), by: 'sara@estate.demo', byName: 'Sara Osei', cat: 'Noise', text: 'Loud renovation noise from Blk 8 unit 03 after 10pm — past the permitted hours.', lat: 6.44570, lng: 3.54820, ts: dayTs(2), up: ['wei@estate.demo'], down: [], photoId: null, dist: '150m' },
-    { id: uid(), by: 'raj@estate.demo', byName: 'Raj Nair', cat: 'Traffic', text: 'Illegal parking at the main gate again — blocking one lane during school hours.', lat: 6.44670, lng: 3.54620, ts: dayTs(1), up: ['priya@estate.demo'], down: ['sara@estate.demo'], photoId: null, dist: 'at gate' },
-    { id: uid(), by: 'sara@estate.demo', byName: 'Sara Osei', cat: 'Infrastructure', text: 'Broken-down truck blocking the Orchid Hotel Road turning by the junction — traffic building up towards the expressway.', lat: 6.44760, lng: 3.54430, ts: dayTs(0.4), up: ['wei@estate.demo'], down: [], photoId: null, dist: '450m' },
-    { id: uid(), by: 'priya@estate.demo', byName: 'Priya Nair', cat: 'Infrastructure', text: 'Streetlight out along Elder Nwuba St between the gate and Block A — very dark after 10pm gate closure.', lat: 6.44640, lng: 3.54740, ts: dayTs(0.8), up: ['raj@estate.demo', 'wei@estate.demo'], down: [], photoId: null, dist: 'in estate' }
-  );
-  state.mapNews.push(
-    { id: uid(), cat: 'Traffic', title: 'Slow traffic on Lekki - Epe Expressway towards the estate gate', body: 'Queue building up from the Orchid Hotel Road junction after a stalled vehicle. Expect 10–15 min delay.', src: 'Live traffic feed', dist: '400m', lat: 6.44780, lng: 3.54400, ts: dayTs(0.3) },
-    { id: uid(), cat: 'Roads', title: 'Roadworks: lane closure on Orchid Hotel Road (Elder Nwuba St junction)', body: 'Roadworks 9am–5pm for the next 3 days. Single-lane traffic.', src: 'LASTMA updates', dist: '600m', lat: 6.44420, lng: 3.54900, ts: dayTs(1.2) },
-    { id: uid(), cat: 'Utilities', title: 'Planned water maintenance tonight 11pm–3am', body: 'Lagos Water Corporation maintenance in the estate zone. Supply may be intermittent.', src: 'Lagos Water Corp', dist: 'in estate', lat: 6.44590, lng: 3.54700, ts: dayTs(2.4) },
-    { id: uid(), cat: 'Safety', title: 'Police advisory: rise in carpark thefts nearby', body: 'Neighbourhood police centre reports a spike in the wider district. Lock up and report suspicious activity.', src: 'Neighbourhood police', dist: '1.2km', lat: 6.44850, lng: 3.55100, ts: dayTs(3) },
-    { id: uid(), cat: 'Community', title: 'Weekend market at the Orchid Hotel Road plaza', body: 'Every Saturday 8am–2pm, 5 minutes walk from the estate.', src: 'Community board', dist: '500m', lat: 6.44380, lng: 3.54520, ts: dayTs(4) }
-  );
-  state.checkins.push({
-    id: uid(), forEmail: 'priya@estate.demo', forName: 'Priya Nair',
-    byEmail: 'priya@estate.demo', byName: 'Priya Nair',
-    watchers: { type: 'circle', circleId: 'g-nair', emails: [] },
-    days: [1, 2, 3, 4, 5], time: '21:30', mode: 'daily', dueTs: 0,
-    intervalH: 0, graceMin: 15, safePlace: 'Home', safeLat: ESTATE.lat, safeLng: ESTATE.lng,
-    codeWord: 'SUNFLOWER', created: dayTs(20), active: true, history: [
-      { due: dayTs(24), confirmedTs: dayTs(23.9), missed: false },
-      { due: dayTs(48), confirmedTs: dayTs(47.8), missed: false }
-    ]
-  });
-  var ci = state.checkins[0];
-  ci.nextDue = computeNextDue(ci);
-  if (!state.alarms.length) {
-    state.alarms.push({
-      id: uid(), by: 'wei@estate.demo', byName: 'Wei Ming', ts: dayTs(30),
-      loc: '6.44550, 3.54810', lat: 6.44550, lng: 3.54810,
-      ack: true, ackBy: 'James Lim', ackTs: dayTs(29.9)
-    });
-  }
-  state.areaAlerts.push(
-    { id: uid(), ts: dayTs(20), title: 'Police advisory: rise in carpark thefts nearby', body: 'Neighbourhood police report break-ins at carparks along Orchid Hotel Road over the past week. Lock up and report suspicious activity to the guard house.', sev: 'warning', by: 'admin@estate.demo', byName: 'Admin' },
-    { id: uid(), ts: dayTs(9), title: 'Roadworks on Orchid Hotel Road (next 3 days)', body: 'Roadworks between the Elder Nwuba St junction and the expressway, 9am–5pm. Expect slight delays at the main gate.', sev: 'info', by: 'admin@estate.demo', byName: 'Admin' },
-    { id: uid(), ts: dayTs(2), title: 'Suspicious person spotted near playground (11pm)', body: 'Resident tip: man loitering near the playground around 11pm last night. Night shift guards to pay extra attention to CP5 zone.', sev: 'critical', by: 'admin@estate.demo', byName: 'Admin' }
-  );
-  state.dutyStatus['james@estate.demo'] = true;
-  state.dutyLog.push({ email: 'james@estate.demo', name: 'James Lim', action: 'on', ts: dayTs(6), loc: '6.44620, 3.54680' });
-}
 
 /* ================= duty / ID cards ================= */
 function toggleDuty(email) {
@@ -2978,7 +3003,7 @@ function toggleDuty(email) {
   if (u.email !== email) return;
   var on = !isOnDuty(email);
   state.dutyStatus[email] = on;
-  state.dutyLog.push({ email: email, name: u.name, action: on ? 'on' : 'off', ts: Date.now(), loc: lastFix ? lastFix.lat.toFixed(5) + ', ' + lastFix.lng.toFixed(5) : null });
+  state.dutyLog.push({ id: uid(), email: email, name: u.name, action: on ? 'on' : 'off', ts: Date.now(), loc: lastFix ? lastFix.lat.toFixed(5) + ', ' + lastFix.lng.toFixed(5) : null });
   if (state.dutyLog.length > 400) state.dutyLog = state.dutyLog.slice(-400);
   save();
   refreshDutyChip();
@@ -3207,7 +3232,7 @@ function rulesModal() {
     if (hasRole(u, 'admin')) {
       var rm = el('button', 'btn small ghost2', '');
       rm.addEventListener('click', function () {
-        state.rules = state.rules.filter(function (x) { return x.id !== r.id; });
+        tombstone('rules', r.id);
         save();
         rulesModal();
         toast('Rule removed');
@@ -3363,7 +3388,7 @@ function renderAdminQr() {
   var u = currentUser();
   var box = $('adminQrBox');
   box.innerHTML = '';
-  if (u.role !== 'admin') return;
+  if (!hasRole(u, 'admin')) return;
 
   var cpCard = el('div', 'card');
   cpCard.appendChild(el('h3', null, 'Checkpoint QR codes'));
@@ -3379,6 +3404,27 @@ function renderAdminQr() {
       showQrModal(cp.name, cp.id, cp.name, 'Place this QR at the physical location');
     });
     right.appendChild(qb);
+    var rn = el('button', 'btn small ghost2', 'Rename');
+    rn.addEventListener('click', function () {
+      var nm = prompt('Checkpoint name', cp.name);
+      if (nm === null) return;
+      nm = nm.trim();
+      if (nm.length < 2) { toast('Name too short', true); return; }
+      cp.name = nm;
+      save();
+      renderAdminQr();
+      toast('Checkpoint renamed');
+    });
+    right.appendChild(rn);
+    var db = el('button', 'btn small ghost2', 'Delete');
+    db.addEventListener('click', function () {
+      if (!confirm('Delete checkpoint ' + cp.name + '? Guards can no longer scan it.')) return;
+      tombstone('checkpoints', cp.id);
+      save();
+      renderAdminQr();
+      toast('Checkpoint deleted');
+    });
+    right.appendChild(db);
     var tb = el('button', 'btn small ghost2', cp.active === false ? 'Activate' : 'Retire');
     tb.addEventListener('click', function () {
       cp.active = cp.active === false;
@@ -3390,6 +3436,7 @@ function renderAdminQr() {
     row.appendChild(right);
     cpCard.appendChild(row);
   });
+  if (!CPS().length) cpCard.appendChild(el('p', 'muted small', 'No checkpoints yet — create the first one below so guards have a patrol route'));
 
   var nameIn = document.createElement('input');
   nameIn.type = 'text';
@@ -4409,7 +4456,7 @@ function renderCiCreate(root) {
       wSub.appendChild(pick);
     } else if (d.watchers.type === 'members') {
       var chips = el('div', 'cats');
-      var pool = circleMembersOf(u.email).concat([u.email === 'priya@estate.demo' ? 'raj@estate.demo' : 'priya@estate.demo']);
+      var pool = circleMembersOf(u.email).concat([u.email]);
       state.users.forEach(function (x) {
         if (x.email === u.email || pool.indexOf(x.email) >= 0) {
           if (x.email === u.email) return;
@@ -5804,11 +5851,6 @@ loadState();
 window.addEventListener('error', function (e) {
   toast('Error: ' + (e.message || 'unknown'), true);
 });
-if (!state.demoSeeded) {
-  loadDemoActivity();
-  state.demoSeeded = true;
-  save();
-}
 if (state.session) {
   enterApp();
 } else {

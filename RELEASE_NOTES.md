@@ -1,3 +1,33 @@
+# Harmony Haven Estate — EstateGuard v2.9-demo (versionCode 20, data schema v12)
+
+Investor demo build. Installs as an upgrade without losing data.
+
+## What's new
+- **Demo data fully removed** — the app now boots as an empty estate: no demo accounts,
+  no demo checkpoints, rules, notices, reports, chats or alarms. Everything is created
+  by the estate owner. Upgrading devices with only demo accounts are cleaned
+  automatically by the v11 -> v12 migration.
+- **Cloud sync on everything** — every collection now syncs to Firestore: users, groups,
+  checkpoints (patrol route), estate rules, notices, reports, messages, alarms, scans,
+  check-ins, live shares, area alerts, duty log, SOS contacts and root admins.
+- **Deletes sync too** — deletions are recorded as tombstones and pushed to the cloud, so
+  removing a user, checkpoint or group on one device removes it everywhere after sync.
+- **Root admin full CRUD** — Settings > Access control:
+  - Roles and tags: add a new account (name, email, any role) or remove an account
+    (deletes it from the estate, its groups, duty status and SOS contacts)
+  - Groups: see every circle/committee/estate with member lists — remove members or
+    delete whole groups
+  - Guard roster, guard codes, root admin management as before
+  - Checkpoint QR codes (Settings, admin): rename or delete checkpoints, retire/activate,
+    create new ones — the patrol route is entirely owner-managed
+- **Registration flow** — new sign-ups automatically join the estate group; the estate
+  owner claims root admin with the owner code and manages everyone from Access control.
+
+## First-run flow (empty estate)
+1. Register with your email (role: resident or guard) — the 2FA code shows on screen
+2. Profile > Access control > Root admins: claim with the owner code `HH-ROOT-7412`
+3. You are now root admin: add accounts, build the patrol route, set rules, publish notices
+
 # Harmony Haven Estate — EstateGuard v2.8-demo (versionCode 19, data schema v11)
 
 Investor demo build. Installs as an upgrade without losing data (v10 -> v11 migration
