@@ -1,6 +1,6 @@
 'use strict';
 const fs = require('fs');
-const src = fs.readFileSync('/workspace/estate-guard-app/assets/www/app.js', 'utf8');
+const src = fs.readFileSync(require('path').resolve(__dirname, '..', 'assets', 'www', 'app.js'), 'utf8');
 
 function fakeEl(tag) {
   const e = {

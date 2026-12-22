@@ -1,6 +1,6 @@
 'use strict';
 const fs = require('fs');
-const path = '/workspace/estate-guard-app/assets/www/app.js';
+const path = require('path').resolve(__dirname, '..', 'assets', 'www', 'app.js');
 
 function fakeEl(tag) {
   const e = {
