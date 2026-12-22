@@ -151,6 +151,7 @@ function seedState() {
     streak: { count: 0, lastDay: null },
     ambassador: false,
     drafts: [],
+    followTags: ['LagosTraffic', 'SafetyAlert'],
     demoSeeded: false
   };
   return s;
@@ -163,10 +164,11 @@ function seedState() {
  *   v2 = network, reports, live shares, check-ins, SOS contacts
  *   v3 = hardened defaults + demo seed flag
  *   v4 = streak/ambassador
- *   v5 = saved report drafts (current)
+ *   v5 = saved report drafts
+ *   v6 = followed hashtags (current)
  * Old states are backed up under <STATE_KEY>.backup.<version> first.
  */
-var SCHEMA_VERSION = 5;
+var SCHEMA_VERSION = 6;
 
 function ensureCoreArrays(s) {
   ['scans', 'alarms', 'messages', 'users', 'areaAlerts', 'dutyLog', 'groups', 'reports',
@@ -176,6 +178,7 @@ function ensureCoreArrays(s) {
   if (!s.sosContacts || typeof s.sosContacts !== 'object') s.sosContacts = {};
   if (!Array.isArray(s.mapNews)) s.mapNews = [];
   if (!Array.isArray(s.drafts)) s.drafts = [];
+  if (!Array.isArray(s.followTags)) s.followTags = [];
   if (!s.dutyStatus || typeof s.dutyStatus !== 'object') s.dutyStatus = {};
   if (!s.alertsSeen || typeof s.alertsSeen !== 'object') s.alertsSeen = {};
   if (!Array.isArray(s.checkpoints) || !s.checkpoints.length) {
@@ -230,6 +233,10 @@ var MIGRATIONS = {
   },
   4: function (s) { /* v4 -> v5: saved report drafts */
     if (!Array.isArray(s.drafts)) s.drafts = [];
+  if (!Array.isArray(s.followTags)) s.followTags = [];
+  },
+  5: function (s) { /* v5 -> v6: followed hashtags */
+    if (!Array.isArray(s.followTags)) s.followTags = [];
   }
 };
 
@@ -705,7 +712,38 @@ function renderDash() {
     shareBtn.appendChild(document.createTextNode('Share live'));
     shareBtn.addEventListener('click', shareLiveModal);
     acts.appendChild(shareBtn);
+    var acts2 = el('div', 'actions-row hidden');
+    var circBtn = el('button', 'action-btn', '');
+    circBtn.appendChild(el('span', 'ico', '💞'));
+    circBtn.appendChild(document.createTextNode('Circles'));
+    circBtn.addEventListener('click', networkOnboard);
+    acts2.appendChild(circBtn);
+    var commBtn = el('button', 'action-btn', '');
+    commBtn.appendChild(el('span', 'ico', '👥'));
+    commBtn.appendChild(document.createTextNode('Communities'));
+    commBtn.addEventListener('click', networkOnboard);
+    acts2.appendChild(commBtn);
+    var idBtn = el('button', 'action-btn', '');
+    idBtn.appendChild(el('span', 'ico', '🪪'));
+    idBtn.appendChild(document.createTextNode('ID'));
+    idBtn.addEventListener('click', idHubModal);
+    acts2.appendChild(idBtn);
+    var dots = el('div', 'page-dots');
+    var dot1 = el('span', 'pd-dot on', '');
+    var dot2 = el('span', 'pd-dot', '');
+    dot1.addEventListener('click', function () {
+      acts.classList.remove('hidden'); acts2.classList.add('hidden');
+      dot1.classList.add('on'); dot2.classList.remove('on');
+    });
+    dot2.addEventListener('click', function () {
+      acts2.classList.remove('hidden'); acts.classList.add('hidden');
+      dot2.classList.add('on'); dot1.classList.remove('on');
+    });
+    dots.appendChild(dot1);
+    dots.appendChild(dot2);
     actsCard.appendChild(acts);
+    actsCard.appendChild(acts2);
+    actsCard.appendChild(dots);
     renderLiveShareChips(actsCard);
     c.appendChild(actsCard);
 
@@ -2480,6 +2518,14 @@ function reportItem(r, u) {
   top.appendChild(el('span', 'report-time', fmtDT(r.ts)));
   d.appendChild(top);
   d.appendChild(el('div', 'report-body', r.text));
+  var rtags = reportTags(r);
+  if (rtags.length) {
+    var tr = el('div', 'chip-row tight');
+    rtags.forEach(function (t) {
+      tr.appendChild(tagChip(t, state.followTags.indexOf(t) >= 0, function () { renderDash(); }));
+    });
+    d.appendChild(tr);
+  }
   var foot = el('div', 'report-foot');
   var up = el('button', 'vote' + (r.up.indexOf(u.email) >= 0 ? ' on-up' : ''), '👍 ' + r.up.length);
   up.addEventListener('click', function () { voteReport(r.id, 'up'); });
@@ -2650,7 +2696,7 @@ function reportModal(prefCat, draftId) {
   var ta = document.createElement('textarea');
   var draft = draftId ? state.drafts.filter(function (d) { return d.id === draftId; })[0] : null;
   if (draft && draft.text) ta.value = draft.text;
-  ta.placeholder = 'Describe what you see \u2014 where, who, what happened\u2026';
+  ta.placeholder = 'Describe what you see \u2014 where, who, what happened\u2026 Add #hashtags so neighbours can follow it.';
   box.appendChild(ta);
   var geo = lastFix ? '\ud83d\udccd will be attached (' + lastFix.lat.toFixed(4) + ', ' + lastFix.lng.toFixed(4) + ')' : '\ud83d\udccd location unavailable \u2014 estate centre used';
   box.appendChild(el('p', 'form-hint', geo));
@@ -2725,6 +2771,14 @@ function reportDetail(id) {
   if (r.up.length - r.down.length >= 2) pillRow.appendChild(el('span', 'chip ok', '\u2713 verified'));
   box.appendChild(pillRow);
   box.appendChild(el('p', 'rd-body', r.text));
+  var dtags = reportTags(r);
+  if (dtags.length) {
+    var dr = el('div', 'chip-row tight');
+    dtags.forEach(function (t) {
+      dr.appendChild(tagChip(t, state.followTags.indexOf(t) >= 0, function () { reportDetail(id); }));
+    });
+    box.appendChild(dr);
+  }
   box.appendChild(el('div', 'hl-addr', 'by ' + r.byName + ' \u00b7 ' + fmtDT(r.ts) + (lastFix ? ' \u00b7 near you' : '')));
   if (r.photoId) {
     var img = el('img', 'att');
@@ -3794,7 +3848,7 @@ function renderReportsTab() {
     var head = el('div', 'row between');
     head.appendChild(el('h3', null, 'Around you'));
     var sel = document.createElement('select');
-    [['all', 'All reports'], ['verified', '\u2713 Verified'], ['mine', 'My reports']].forEach(function (f) {
+    [['all', 'All reports'], ['verified', '\u2713 Verified'], ['mine', 'My reports'], ['tags', 'Following hashtags']].forEach(function (f) {
       var o = document.createElement('option');
       o.value = f[0]; o.textContent = f[1];
       if (reportsFilter === f[0]) o.selected = true;
@@ -3810,6 +3864,23 @@ function renderReportsTab() {
     var items = state.reports.slice().sort(function (a, b) { return b.ts - a.ts; });
     if (reportsFilter === 'verified') items = items.filter(function (r) { return r.up.length - r.down.length >= 2; });
     if (reportsFilter === 'mine') items = items.filter(function (r) { return r.by === u.email; });
+    if (reportsFilter === 'tags') {
+      items = items.filter(function (r) {
+        var rt = reportTags(r);
+        for (var i = 0; i < rt.length; i++) {
+          if (state.followTags.indexOf(rt[i]) >= 0) return true;
+        }
+        return false;
+      });
+    }
+    if (state.followTags.length) {
+      var tagRow = el('div', 'chip-row tight');
+      tagRow.appendChild(el('span', 'tag-lbl', 'Hashtags you follow'));
+      state.followTags.forEach(function (t) {
+        tagRow.appendChild(tagChip(t, true, function () { renderReportsTab(); }));
+      });
+      list.appendChild(tagRow);
+    }
     if (!items.length) {
       list.appendChild(el('div', 'empty', reportsFilter === 'mine' ? 'You haven\u2019t posted any reports yet.' : 'No reports match. All quiet.'));
     }
@@ -4070,6 +4141,323 @@ function indexBodyHtml() {
   });
   frag.appendChild(toolsCard);
   return frag;
+}
+
+/* ================= onboarding screens + IDs + hashtags ================= */
+function groupDisplayId(g) {
+  var kindCode = g.kind === 'circle' ? 'FC' : (g.kind === 'committee' ? 'CM' : 'ES');
+  var h = 0;
+  var str = g.id + g.name;
+  for (var i = 0; i < str.length; i++) h = (h * 31 + str.charCodeAt(i)) >>> 0;
+  return 'WAH-' + kindCode + '-' + (1000 + (h % 9000));
+}
+function parseTags(text) {
+  var out = [];
+  var re = /#([A-Za-z0-9_]+)/g;
+  var m;
+  while ((m = re.exec(text || '')) !== null) {
+    if (out.indexOf(m[1]) < 0) out.push(m[1]);
+  }
+  return out;
+}
+function reportTags(r) {
+  return parseTags(r.text);
+}
+function toggleFollowTag(tag, after) {
+  var ix = state.followTags.indexOf(tag);
+  if (ix >= 0) {
+    state.followTags.splice(ix, 1);
+    toast('#' + tag + ' unfollowed');
+  } else {
+    state.followTags.push(tag);
+    toast('#' + tag + ' followed — new posts will show in your feed');
+  }
+  save();
+  if (after) after();
+}
+
+function tagChip(tag, on, after) {
+  var b = el('button', 'tagchip' + (on ? ' on' : ''), '#' + tag);
+  b.addEventListener('click', function () {
+    toggleFollowTag(tag, after);
+  });
+  return b;
+}
+
+/* ---------- Network onboarding ---------- */
+var onbNetTab = 'communities';
+function networkOnboard() {
+  var box = el('div');
+  var hero = el('div', 'walk-hero');
+  hero.appendChild(el('div', 'walk-ico', '\ud83d\udc65'));
+  hero.appendChild(el('p', 'walk-sub', 'Your Circles, Communities, and Estates in one place. Switch tabs to join or create groups, see who is live, and open hubs for safety and updates.'));
+  box.appendChild(hero);
+
+  var prev = el('div', 'onb-prev');
+  var tabs = el('div', 'sheet-tabs');
+  [['circles', 'Circles'], ['communities', 'Communities'], ['estates', 'Estates']].forEach(function (t) {
+    var b = el('button', 'sheet-tab' + (onbNetTab === t[0] ? ' on' : ''), t[1]);
+    b.addEventListener('click', function () {
+      onbNetTab = t[0];
+      var all = tabs.querySelectorAll('.sheet-tab');
+      for (var j = 0; j < all.length; j++) all[j].classList.remove('on');
+      b.classList.add('on');
+      renderPrev();
+    });
+    tabs.appendChild(b);
+  });
+  prev.appendChild(tabs);
+  var prevBody = el('div', null);
+  prev.appendChild(prevBody);
+  var caption = el('div', 'onb-cap', '');
+  prev.appendChild(caption);
+  box.appendChild(prev);
+
+  function renderPrev() {
+    prevBody.innerHTML = '';
+    var kind = onbNetTab === 'circles' ? 'circle' : (onbNetTab === 'communities' ? 'committee' : 'estate');
+    var g = myGroups(kind)[0];
+    var row = el('div', 'grp-row');
+    row.appendChild(el('div', 'hl-ico k-dark', kind === 'circle' ? '\ud83d\udc9e' : (kind === 'committee' ? '\ud83d\udc65' : '\ud83c\udfe2')));
+    var tt = el('div', 'grp-tt');
+    tt.appendChild(el('div', 'grp-name', g ? g.name : (kind === 'circle' ? 'Family Circle' : (kind === 'committee' ? 'Neighborhood Watch' : 'Palm Grove Estate'))));
+    tt.appendChild(el('div', 'ic-s', kind === 'circle' ? 'Live location shared with family' :
+      (kind === 'committee' ? 'Join with a code or create yours' : 'Units, guest passes, admin tools')));
+    row.appendChild(tt);
+    row.appendChild(el('span', 'grp-badge', kind === 'circle' ? 'Live' : (kind === 'committee' ? 'Broadcast' : 'Invite code')));
+    prevBody.appendChild(row);
+    var btns = el('div', 'chip-row');
+    if (kind === 'estate') {
+      var jb = el('button', 'btn primary', 'Join with code');
+      jb.addEventListener('click', function () { $('modal').classList.add('hidden'); switchTab('network'); });
+      btns.appendChild(jb);
+    } else {
+      var cb = el('button', 'btn primary', 'Create');
+      cb.addEventListener('click', function () { $('modal').classList.add('hidden'); switchTab('network'); });
+      var jn = el('button', 'btn ghost', 'Join');
+      jn.addEventListener('click', function () { $('modal').classList.add('hidden'); switchTab('network'); });
+      btns.appendChild(cb);
+      btns.appendChild(jn);
+    }
+    prevBody.appendChild(btns);
+    caption.textContent = (kind === 'circle' ? 'Circles \u00b7 family & friends' :
+      (kind === 'committee' ? 'Communities \u00b7 orgs & neighborhoods' : 'Estates \u00b7 gated residential tools'));
+  }
+  renderPrev();
+
+  var list = el('div', 'wl-checkcard');
+  [['Circles for family and friends, live location and safety'],
+   ['Communities for orgs, groups, and neighborhoods'],
+   ['Estates for Estate CDAs and housing estates (join with a code)']].forEach(function (item) {
+    var row = el('div', 'wl-check');
+    row.appendChild(el('span', 'wl-ck', '\u2713'));
+    row.appendChild(el('span', null, item[0]));
+    list.appendChild(row);
+  });
+  box.appendChild(list);
+
+  var go = el('button', 'btn primary walk-cta', '\ud83d\udc65 Open Network');
+  go.addEventListener('click', function () {
+    $('modal').classList.add('hidden');
+    switchTab('network');
+  });
+  box.appendChild(go);
+  showModal('Network', box);
+}
+
+/* ---------- Reports onboarding ---------- */
+function reportsOnboard() {
+  var box = el('div');
+  var hero = el('div', 'walk-hero');
+  hero.appendChild(el('div', 'walk-ico', '\uff0b'));
+  hero.appendChild(el('h4', null, 'What are Reports?'));
+  hero.appendChild(el('p', 'walk-sub', 'Browse alerts in a list, follow hashtags you care about, and create a report when something happens.'));
+  box.appendChild(hero);
+
+  var tags = el('div', 'icon-card');
+  tags.appendChild(el('div', 'ic-t', 'Hashtags you follow'));
+  var tagRow = el('div', 'chip-row');
+  ['LagosTraffic', 'SafetyAlert'].forEach(function (t) {
+    tagRow.appendChild(tagChip(t, state.followTags.indexOf(t) >= 0, function () {
+      reportsOnboard();
+    }));
+  });
+  tags.appendChild(tagRow);
+  tags.appendChild(el('p', 'form-hint', 'New posts from followed tags show up in your feed'));
+  box.appendChild(tags);
+  box.appendChild(el('div', 'onb-cap center', 'Follow hashtags you care about'));
+
+  var what = el('div', 'icon-card');
+  what.appendChild(el('div', 'ic-t', 'What happened?'));
+  var tiles = el('div', 'media-tiles');
+  [['\ud83d\udea6', 'Traffic'], ['\ud83e\udd8a', 'Theft'], ['\ud83d\udd25', 'Fire']].forEach(function (t) {
+    var tile = el('button', 'media-tile', '');
+    tile.appendChild(el('span', 'mt-ico round', t[0]));
+    tile.appendChild(el('span', 'mt-lbl', t[1]));
+    tiles.appendChild(tile);
+  });
+  what.appendChild(tiles);
+  var cr = el('button', 'btn primary', '\uff0b Create report');
+  cr.addEventListener('click', function () {
+    $('modal').classList.add('hidden');
+    incidentSheet();
+  });
+  what.appendChild(cr);
+  box.appendChild(what);
+  box.appendChild(el('div', 'onb-cap center', 'Create a report when something happens'));
+
+  var alertCard = el('div', 'icon-card');
+  var aRow = el('div', 'grp-row');
+  aRow.appendChild(el('div', 'hl-ico k-red', '\ud83e\udd8a'));
+  var att = el('div', 'grp-tt');
+  att.appendChild(el('div', 'grp-name', 'Theft'));
+  att.appendChild(el('div', 'ic-s', 'Ikeja \u00b7 1hr ago'));
+  aRow.appendChild(att);
+  aRow.appendChild(el('span', 'grp-badge', '2 updates'));
+  alertCard.appendChild(aRow);
+  alertCard.appendChild(el('p', 'form-hint', 'Witness notes and location on one screen'));
+  var vd = el('button', 'btn primary', 'View details');
+  vd.addEventListener('click', function () {
+    $('modal').classList.add('hidden');
+    switchTab('reports');
+  });
+  alertCard.appendChild(vd);
+  box.appendChild(alertCard);
+  box.appendChild(el('div', 'onb-cap center', 'Open any alert for details and updates'));
+
+  var list = el('div', 'wl-checkcard');
+  [['Filter by type, date, and hashtags'],
+   ['Open any alert for details and updates'],
+   ['Create a report from the + action']].forEach(function (item) {
+    var row = el('div', 'wl-check');
+    row.appendChild(el('span', 'wl-ck', '\u2713'));
+    row.appendChild(el('span', null, item[0]));
+    list.appendChild(row);
+  });
+  box.appendChild(list);
+
+  var go = el('button', 'btn primary walk-cta', '\u2295 Open Reports');
+  go.addEventListener('click', function () {
+    $('modal').classList.add('hidden');
+    switchTab('reports');
+  });
+  box.appendChild(go);
+  showModal('Reports', box);
+}
+/* ---------- ID hub: my IDs + verify ---------- */
+function idHubModal() {
+  var box = el('div');
+  var u = currentUser();
+  var hero = el('div', 'walk-hero');
+  hero.appendChild(el('div', 'walk-ico', '\ud83d\udeb4'));
+  hero.appendChild(el('h4', null, 'IDs & verification'));
+  hero.appendChild(el('p', 'walk-sub', 'Show a QR or code for your circle or community. Verify someone in person before letting them in.'));
+  box.appendChild(hero);
+
+  var g = myGroups()[0] || myGroups('estate')[0];
+  if (g) {
+    var qrCard = el('div', 'icon-card center');
+    qrCard.appendChild(el('div', 'ic-t', g.name));
+    var qrBox = el('div', 'id-qr');
+    qrBox.appendChild(el('div', 'id-code', groupDisplayId(g)));
+    qrCard.appendChild(qrBox);
+    var sq = el('button', 'btn primary', 'Show QR');
+    sq.addEventListener('click', function () {
+      showQrModal(g.name + ' \u2014 member ID', 'EGROUP:' + g.code, groupDisplayId(g), 'Show this at the gate or to verify in person');
+    });
+    qrCard.appendChild(sq);
+    box.appendChild(qrCard);
+    box.appendChild(el('div', 'onb-cap center', 'Show a QR or code for your circle or community'));
+  }
+
+  var ver = el('div', 'icon-card');
+  ver.appendChild(el('div', 'ic-t', 'Verify someone'));
+  var scanLine = el('div', 'scanbox');
+  scanLine.appendChild(el('div', 'scanline', ''));
+  ver.appendChild(scanLine);
+  var vr = el('div', 'chip-row');
+  var scanBtn = el('button', 'btn primary', 'Scan QR');
+  scanBtn.addEventListener('click', function () {
+    $('modal').classList.add('hidden');
+    switchTab('patrol');
+    toast('Point the camera at their group QR or ID card');
+  });
+  var codeBtn = el('button', 'btn ghost', 'Enter code');
+  codeBtn.addEventListener('click', verifyByCodeModal);
+  vr.appendChild(scanBtn);
+  vr.appendChild(codeBtn);
+  ver.appendChild(vr);
+  box.appendChild(ver);
+  box.appendChild(el('div', 'onb-cap center', 'Scan a QR or enter a code to verify someone'));
+
+  var list = el('div', 'wl-checkcard');
+  [['Tap one of your IDs to present it right away'],
+   ['Scan a QR or enter a code to verify someone'],
+   ['Each group has its own display ID and approval rules']].forEach(function (item) {
+    var row = el('div', 'wl-check');
+    row.appendChild(el('span', 'wl-ck', '\u2713'));
+    row.appendChild(el('span', null, item[0]));
+    list.appendChild(row);
+  });
+  box.appendChild(list);
+
+  var idsBtn = el('button', 'btn primary walk-cta', '\ud83e\uddf3 Open my IDs');
+  idsBtn.addEventListener('click', myIdsModal);
+  box.appendChild(idsBtn);
+  var scanBtn2 = el('button', 'btn ghost walk-cta2', '\ud83d\udd13 Scan or verify');
+  scanBtn2.addEventListener('click', function () {
+    $('modal').classList.add('hidden');
+    switchTab('patrol');
+  });
+  box.appendChild(scanBtn2);
+  showModal('ID', box);
+}
+
+function myIdsModal() {
+  var u = currentUser();
+  var box = el('div');
+  var mine = state.groups.filter(function (g) { return g.members.indexOf(u.email) >= 0; });
+  if (!mine.length) box.appendChild(el('div', 'empty', 'You are not in any group yet.'));
+  mine.forEach(function (g) {
+    var row = el('div', 'icon-card');
+    var r = el('div', 'grp-row');
+    r.appendChild(el('div', 'hl-ico k-dark', g.kind === 'circle' ? '\ud83d\udc9e' : (g.kind === 'committee' ? '\ud83d\udc65' : '\ud83c\udfe2')));
+    var tt = el('div', 'grp-tt');
+    tt.appendChild(el('div', 'grp-name', g.name));
+    tt.appendChild(el('div', 'ic-s', groupDisplayId(g) + ' \u00b7 code ' + g.code));
+    r.appendChild(tt);
+    row.appendChild(r);
+    var sq = el('button', 'btn primary small2', 'Show QR');
+    sq.addEventListener('click', function () {
+      showQrModal(g.name + ' \u2014 member ID', 'EGROUP:' + g.code, groupDisplayId(g), 'Show this at the gate or to verify in person');
+    });
+    row.appendChild(sq);
+    box.appendChild(row);
+  });
+  showModal('My IDs', box);
+}
+
+function verifyByCodeModal() {
+  var box = el('div');
+  box.appendChild(el('p', 'form-hint', 'Ask them for their group code (e.g. GV-EST1) and enter it here.'));
+  var inp = document.createElement('input');
+  inp.type = 'text';
+  inp.placeholder = 'e.g. GV-EST1';
+  box.appendChild(inp);
+  var go = el('button', 'btn primary', 'Verify');
+  go.addEventListener('click', function () {
+    var c = inp.value.trim().toUpperCase();
+    if (!c) { toast('Enter a code', true); return; }
+    var g = null;
+    state.groups.forEach(function (x) { if (x.code.toUpperCase() === c) g = x; });
+    if (!g) { toast('\u274c No group with that code', true); return; }
+    var u = currentUser();
+    var isMember = g.members.indexOf(u.email) >= 0;
+    $('modal').classList.add('hidden');
+    toast('\u2705 Verified \u2014 ' + g.name + (isMember ? ' (member)' : ' (guest)'));
+  });
+  box.appendChild(go);
+  showModal('Verify someone', box);
 }
 
 /* ================= boot ================= */

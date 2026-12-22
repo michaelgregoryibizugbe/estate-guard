@@ -5,7 +5,7 @@ patrols, with resident alarm and community features.
 
 ## 📱 Install (APK)
 
-Download [`EstateGuard-v1.5-demo.apk`](EstateGuard-v1.5-demo.apk) onto an Android 7.0+ phone,
+Download [`EstateGuard-v1.6-demo.apk`](EstateGuard-v1.6-demo.apk) onto an Android 7.0+ phone,
 open it, and allow "install from unknown apps" when prompted. No Play Store needed.
 
 Demo accounts (sign in with email — the OTP code is displayed on screen in demo mode):
@@ -75,6 +75,14 @@ Grant camera / microphone / location permissions when the app asks.
     When should we ping you (weekday pills, **multiple times**, every-interval), Grace window
     pills (5–120 min), Place gate, When it's due (Ask me / Confirm when at place), Verification
     phrases, note field, and a "Nothing for you to confirm yet" empty state on Mine.
+26. **Feature onboarding screens** — Wahala-style explainers for Network (Circles/Communities/
+    Estates preview tabs), Reports ("What are Reports?" with hashtag, create and alert cards)
+    and ID hub (QR, verify someone); opened from the home quick-actions second page
+    (Circles / Communities / ID tiles with page dots).
+27. **Hashtags** — #tags in reports are tappable to follow; "Hashtags you follow" row and a
+    Following-hashtags filter on the Reports tab (schema v6).
+28. **My IDs & verify** — every group gets a display ID (WAH-FC-#### style); show a member QR,
+    scan someone's QR, or verify by group code.
 
 ## 🛠 Building from source
 
@@ -125,3 +133,4 @@ too) — fine for investor demos, never do this with a production key.
 | 1.3-demo | 4 | v4 | Wahala-style redesign, streak/Ambassador, incident capture photo, Reports tab, safety index, search |
 | 1.4-demo | 5 | v5 | Incident type picker + drafts, report details & severity, map-filtered reports, index movers/tools, Walk With Me onboarding |
 | 1.5-demo | 6 | v5 | Check-in create redesign (icon cards, multi-time schedule, grace/place/due/verification cards), Walk With Me checklist, Mine empty state |
+| 1.6-demo | 7 | v6 | Onboarding screens (Network/Reports/ID), quick-actions page 2, hashtags + following filter, My IDs & verify-by-code |
