@@ -1,3 +1,16 @@
+# Harmony Haven Estate — EstateGuard v2.7-demo (versionCode 18, data schema v10)
+
+Investor demo build. Installs as an upgrade without losing data.
+
+## What's new
+- **Start fresh estate (admin)** — the go-live button. Settings > Data > "Start fresh
+  estate" wipes every demo account and all demo activity (scans, reports, messages,
+  alarms, check-ins, notices) from the device, keeps your signed-in admin account, the
+  10 estate rules and the patrol checkpoints, then — if signed in to the cloud — deletes
+  the stale demo documents from Firestore and auto-syncs the clean estate. After this,
+  real guards and residents register through the normal email + OTP flow and every scan
+  they make is production data. Guarded by a confirmation dialog and admin-only visibility.
+
 # Harmony Haven Estate — EstateGuard v2.6-demo (versionCode 17, data schema v10)
 
 Investor demo build. Installs as an upgrade without losing data.

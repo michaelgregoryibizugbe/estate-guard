@@ -7,7 +7,7 @@ patrols, with resident alarm and community features.
 
 ## 📱 Install (APK)
 
-Download [`HarmonyHaven-v2.6-demo.apk`](HarmonyHaven-v2.6-demo.apk) onto an Android 7.0+ phone,
+Download [`HarmonyHaven-v2.7-demo.apk`](HarmonyHaven-v2.7-demo.apk) onto an Android 7.0+ phone,
 open it, and allow "install from unknown apps" when prompted. No Play Store needed.
 
 Demo accounts (sign in with email — the OTP code is displayed on screen in demo mode):
@@ -150,6 +150,7 @@ too) — fine for investor demos, never do this with a production key.
 | 1.8-demo | 9 | v7 | UI/UX revamp: original "Sentinel" identity (ink + teal, squared chips, indicator tab bar, no inspo clone) and every preference now functional: tap-map-to-report, cluster by region, show places, show circle on radar, failed check-in escalation, safety notifications, automatic SOS near high-severity incidents, checkpoint place alerts |
 | 1.9-demo | 10 | v8 | Harmony Haven rebrand (dark + neon-green banner identity, hotlines, Residents Association), the 10 Estate Rules (admin-editable, highlighted key phrases), Official Security Notices (To/Subject/Starting/Time-window format, admin composer + end notice), live gate status chip driven by rules + active notices |
 | 2.0-demo | 11 | v9 | App fully centred on the real estate address (3B Elder Nwuba St, Lekki): map centre, patrol route + radar, checkpoint QRs, geotag fallback, demo reports/alarms re-anchored to Lekki; address shown on login, rules hub, estate status and settings; Lekki-flavoured live map news (Lekki-Epe Expy, Orchid Hotel Road, LASTMA) |
+| 2.7-demo | 18 | v10 | Start fresh estate (admin, Settings > Data): wipes all demo accounts and activity locally, deletes the stale demo documents from Firestore (estates/harmony-haven), then auto-syncs the clean estate — keeps only your admin account, the 10 estate rules and the patrol checkpoints; footer updated to the live backend name |
 | 2.6-demo | 17 | v10 | Cloud sync actually working end-to-end: fixed Firestore field encoding (push used a wrapped mapValue envelope, pull would have blanked local docs), tested with the app's real code against the live database (4 docs pushed, read back, round-trip verified), auto-sync runs right after account creation |
 | 2.5-demo | 16 | v10 | Cloud account security: password policy (8+ chars, letters and numbers, enforced client-side), forgot-password email reset, in-app password change, send verification email; verified anonymous Firestore writes are denied (403) and fake-token account changes rejected |
 | 2.4-demo | 15 | v10 | Cloud sync verified live end-to-end against Firebase: fixed commit endpoint (database-level documents:commit) and pull auth (Bearer header instead of rejected authToken query param) |

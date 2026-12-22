@@ -1956,6 +1956,41 @@ function cloudSignIn(email, pass) {
     });
 }
 function cloudSignOut() { cloudSaveAuth(null); }
+function cloudWipeAll() {
+  var cfg = cloudCfg();
+  var a = cloudAuth();
+  if (!cfg || !a) return Promise.reject(new Error('Sign in first'));
+  var names = [];
+  var cols = SYNC_COLLS.concat(['sosContacts']);
+  return Promise.all(cols.map(function (coll) {
+    return cloudApi('https://firestore.googleapis.com/v1/' + collPath(cfg, coll) + '?pageSize=300', undefined, 'GET', a.idToken)
+      .then(function (j) { (j.documents || []).forEach(function (d) { names.push(d.name); }); return 0; })
+      .catch(function () { return 0; });
+  })).then(function () {
+    var chunks = [];
+    for (var i = 0; i < names.length; i += 400) chunks.push(names.slice(i, i + 400));
+    return chunks.reduce(function (p, ch) {
+      return p.then(function () {
+        return cloudApi('https://firestore.googleapis.com/v1/projects/' + cfg.projectId +
+          '/databases/(default)/documents:commit',
+          { writes: ch.map(function (n) { return { delete: n }; }) }, undefined, a.idToken);
+      });
+    }, Promise.resolve()).then(function () { return names.length; });
+  });
+}
+function freshEstate() {
+  var me = state.session;
+  var admin = me ? findUser(me.email) : null;
+  var s = seedState();
+  s.version = SCHEMA_VERSION;
+  s.rules = JSON.parse(JSON.stringify(DEFAULT_RULES));
+  s.notices = [];
+  s.users = admin ? [admin] : [];
+  s.session = me || null;
+  s.demoSeeded = false;
+  state = s;
+  save();
+}
 function cloudValidPassword(p) {
   return typeof p === 'string' && p.length >= 8 && /[a-zA-Z]/.test(p) && /[0-9]/.test(p);
 }
@@ -2525,6 +2560,38 @@ $('btnReset').addEventListener('click', function () {
   box.appendChild(b);
   showModal('Reset app', box);
 });
+
+$('btnFresh').addEventListener('click', function () {
+  var u = currentUser();
+  if (!u || u.role !== 'admin') { toast('Admin only', true); return; }
+  var box = el('div');
+  box.appendChild(el('p', null, 'This erases all demo accounts and activity on this device (scans, reports, messages, alarms, check-ins, notices) and keeps only your admin account, the estate rules and the patrol checkpoints. If you are signed in to the cloud, the stale demo documents are also deleted there, then the fresh estate is synced. This cannot be undone. Continue?'));
+  var b = el('button', 'btn danger', 'Yes, start fresh estate');
+  b.addEventListener('click', function () {
+    $('modal').classList.add('hidden');
+    freshEstate();
+    toast('Estate reset - clearing cloud demo data');
+    if (cloudCfg() && cloudAuth()) {
+      cloudWipeAll()
+        .then(function (n) {
+          toast('Cloud cleaned - ' + n + ' stale documents removed');
+          return cloudSyncNow();
+        })
+        .then(function () { location.reload(); })
+        .catch(function (e) { toast('Cloud cleanup failed: ' + e.message, true); location.reload(); });
+    } else {
+      location.reload();
+    }
+  });
+  box.appendChild(b);
+  showModal('Start fresh estate', box);
+});
+(function () {
+  try {
+    var u0 = currentUser();
+    if (!u0 || u0.role !== 'admin') $('btnFresh').classList.add('hidden');
+  } catch (e) {}
+})();
 
 /* ================= demo activity seeder ================= */
 function loadDemoActivity() {
