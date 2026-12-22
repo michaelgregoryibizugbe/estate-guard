@@ -201,3 +201,47 @@ Total: ~4–6 weeks part-time. **Monthly cost at pilot scale: ₦0 / $0.**
 - OSM/Leaflet maps, the 10 estate rules, official notices, gate-status logic,
   SOS contacts, check-in flows — they move from "localStorage collections" to
   "collections" with the same shapes, so the migration is a data-layer swap, not a rewrite.
+
+---
+
+## Appendix A — Alternatives considered, and why Firebase still wins
+
+Filtered for: permanently free, no credit card, push notifications (non-negotiable for SOS),
+realtime location, media storage, and — critically — **maintainability** (who keeps it alive,
+can other developers work on it, is there an escape hatch).
+
+| Candidate | Push free? | Realtime free? | Auth free? | Maintenance risk | Verdict |
+|---|---|---|---|---|---|
+| **Firebase Spark** | ✅ FCM unlimited | ✅ RTDB | ✅ email OTP | Google-hosted; nothing for us to patch; huge docs/community; every Android dev knows it | **Best fit — chosen** |
+| Supabase (as main backend) | ❌ must add FCM anyway | ✅ | ✅ 50k MAU | Project **auto-pauses after 1 week of inactivity** on free tier; needs keep-alive pinging; SQL is a plus but Postgres modeling + rules = more design work | Kept only for the cron Edge Function |
+| Self-host PocketBase on Oracle Cloud Free VM | ❌ FCM still needed | ✅ built-in | ✅ built-in | 100% free forever and open source, **but you own uptime, backups, OS updates**; Oracle free-tier VMs are often capacity-unavailable to new accounts | Plan B — full-control escape hatch |
+| Cloudflare Workers + D1 + R2 | ❌ | via Durable Objects (limited on free) | build-your-own | Generous free tier, no pausing, very stable — but auth, realtime presence, and file upload logic all hand-rolled = the most code for us to maintain | Rejected: highest custom-code burden |
+| Appwrite Cloud free | partial (Messaging exists) | ✅ | ✅ | Smaller community; free tier limits tighter; another vendor to learn | Rejected: no decisive advantage |
+| AWS Amplify / Cognito | ✅ SNS-bound (paid per send) | ❌ | ✅ 50k MAU | Heavyweight console, complex IAM; overkill and the hardest to maintain for a small team | Rejected |
+| MongoDB Atlas M0 | ❌ | ❌ | ❌ | Free DB only — everything else still needed | Rejected |
+
+### Why "Firebase + Supabase cron" is the minimum-maintenance free architecture
+
+1. **Push decides it.** SOS/alarms/check-in reminders are core. FCM is the only truly free
+   push pipeline on Android, and it exists only inside a Firebase project — so every
+   alternative above still ends up wiring Firebase in. Using Firebase for auth/DB/realtime
+   too removes three integrations instead of adding one.
+2. **Zero servers to patch.** Nothing we run needs OS updates, TLS renewal, or backups
+   beyond what the console provides. The single serverless function (Supabase) is
+   stateless, version-controlled in this repo, and redeployed with one CLI command.
+3. **Hiring/continuity.** Firebase + Android is the most common mobile stack on the
+   market; any future developer can pick this up. PocketBase/Cloudflare custom stacks
+   depend on whoever built them.
+4. **Escape hatch (lock-in insurance).** The DataStore abstraction (Phase 0) keeps all
+   cloud access behind one interface; the admin "Export JSON" button already doubles as a
+   data-portability tool; OSM tiles (not Google Maps) and plain HTTP/JSON media URLs mean
+   a migration to PocketBase/Supabase is a bounded 1–2 week task, not a rewrite.
+
+### Honest caveats (and their mitigations)
+
+| Caveat | Mitigation |
+|---|---|
+| Google can change free tiers | DataStore abstraction + export routine = planned exit; costs only appear after ~150 daily actives, by which point the estate can justify ₦ support |
+| Supabase free project pauses after 1 idle week | cron-job.org pings the health endpoint daily — keep-alive + the scheduler in one |
+| RTDB 100 simultaneous connections | fine for pilot; radar connections only while the app is foregrounded |
+| No server = no fully-trusted logic | Security rules + App Check for writes; the cron net is the one trusted evaluator for money/escalation paths |
