@@ -1945,6 +1945,33 @@ function cloudSignIn(email, pass) {
     });
 }
 function cloudSignOut() { cloudSaveAuth(null); }
+function cloudValidPassword(p) {
+  return typeof p === 'string' && p.length >= 8 && /[a-zA-Z]/.test(p) && /[0-9]/.test(p);
+}
+function cloudResetPassword(email) {
+  var cfg = cloudCfg();
+  if (!cfg) return Promise.reject(new Error('Cloud not configured'));
+  return cloudApi('https://identitytoolkit.googleapis.com/v1/accounts:sendOobCode?key=' + cfg.apiKey,
+    { requestType: 'PASSWORD_RESET', email: email });
+}
+function cloudChangePassword(newPass) {
+  var cfg = cloudCfg();
+  var a = cloudAuth();
+  if (!cfg || !a) return Promise.reject(new Error('Sign in first'));
+  return cloudApi('https://identitytoolkit.googleapis.com/v1/accounts:update?key=' + cfg.apiKey,
+    { idToken: a.idToken, password: newPass, returnSecureToken: true })
+    .then(function (j) {
+      a.idToken = j.idToken;
+      cloudSaveAuth(a);
+    });
+}
+function cloudSendVerification() {
+  var cfg = cloudCfg();
+  var a = cloudAuth();
+  if (!cfg || !a) return Promise.reject(new Error('Sign in first'));
+  return cloudApi('https://identitytoolkit.googleapis.com/v1/accounts:sendOobCode?key=' + cfg.apiKey,
+    { requestType: 'VERIFY_EMAIL', idToken: a.idToken });
+}
 function collPath(cfg, coll) {
   return 'projects/' + cfg.projectId + '/databases/(default)/documents/estates/' + ESTATE_ID + '/' + coll;
 }
@@ -2079,6 +2106,10 @@ function renderCloudCard() {
     var up = el('button', 'btn primary', 'Create cloud account');
     var inb = el('button', 'btn ghost', 'Sign in');
     up.addEventListener('click', function () {
+      if (!cloudValidPassword(pw.value)) {
+        toast('Password needs 8+ characters with letters and numbers', true);
+        return;
+      }
       cloudSignUp(em.value.trim(), pw.value)
         .then(function () { renderCloudCard(); toast('Cloud account created'); })
         .catch(function (e) { toast(e.message, true); });
@@ -2088,8 +2119,17 @@ function renderCloudCard() {
         .then(function () { renderCloudCard(); toast('Signed in to cloud'); })
         .catch(function (e) { toast(e.message, true); });
     });
+    var forgot = el('button', 'btn ghost2', 'Forgot password');
+    forgot.addEventListener('click', function () {
+      if (!em.value.trim()) { toast('Enter your email above first', true); return; }
+      cloudResetPassword(em.value.trim())
+        .then(function () { toast('Reset link sent to ' + em.value.trim()); })
+        .catch(function (e) { toast(e.message, true); });
+    });
     row.appendChild(up); row.appendChild(inb);
-    card.appendChild(em); card.appendChild(pw); card.appendChild(row);
+    card.appendChild(em); card.appendChild(pw);
+    card.appendChild(el('div', 'form-hint', '8+ characters with letters and numbers'));
+    card.appendChild(row); card.appendChild(forgot);
   } else {
     var kv = el('div', 'kv');
     kv.appendChild(el('span', 'k', 'Signed in'));
@@ -2100,6 +2140,25 @@ function renderCloudCard() {
     var out = el('button', 'btn ghost', 'Sign out of cloud');
     out.addEventListener('click', function () { cloudSignOut(); renderCloudCard(); });
     card.appendChild(st); card.appendChild(out);
+    var npw = document.createElement('input');
+    npw.type = 'password'; npw.placeholder = 'New password (8+ chars, letters and numbers)';
+    var npwBtn = el('button', 'btn ghost2', 'Change password');
+    npwBtn.addEventListener('click', function () {
+      if (!cloudValidPassword(npw.value)) {
+        toast('Password needs 8+ characters with letters and numbers', true);
+        return;
+      }
+      cloudChangePassword(npw.value)
+        .then(function () { npw.value = ''; toast('Cloud password changed'); })
+        .catch(function (e) { toast(e.message, true); });
+    });
+    var ver = el('button', 'btn ghost2', 'Send verification email');
+    ver.addEventListener('click', function () {
+      cloudSendVerification()
+        .then(function () { toast('Verification email sent'); })
+        .catch(function (e) { toast(e.message, true); });
+    });
+    card.appendChild(npw); card.appendChild(npwBtn); card.appendChild(ver);
     card.appendChild(el('div', 'muted small', state.cloudSyncedAt ? 'Last sync: ' + fmtDT(state.cloudSyncedAt) : 'Never synced'));
   }
   box.appendChild(card);

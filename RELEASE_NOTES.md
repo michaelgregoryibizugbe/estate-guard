@@ -1,3 +1,20 @@
+# Harmony Haven Estate — EstateGuard v2.5-demo (versionCode 16, data schema v10)
+
+Investor demo build. Installs as an upgrade without losing data.
+
+## What's new
+- **Cloud account security controls**
+  - Password policy enforced when creating or changing the cloud password: at least
+    8 characters with both letters and numbers, with an on-screen hint.
+  - Forgot password: sends a Firebase reset email so a lost cloud password never means
+    lost data (reset happens out-of-band, the app never stores the password).
+  - Change password in-app (signed-in state), with the session token refreshed after.
+  - Send verification email button for the cloud account.
+- **Verified against the live project**: anonymous Firestore writes are denied (403
+  PERMISSION_DENIED), account changes with a forged token are rejected (INVALID_ID_TOKEN),
+  and passwords are never stored on-device — only short-lived Firebase tokens that refresh
+  automatically and can be revoked by signing out.
+
 # Harmony Haven Estate — EstateGuard v2.4-demo (versionCode 15, data schema v10)
 
 Investor demo build. Installs as an upgrade without losing data.
