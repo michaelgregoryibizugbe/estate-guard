@@ -5,7 +5,7 @@ patrols, with resident alarm and community features.
 
 ## 📱 Install (APK)
 
-Download [`EstateGuard-v1.0-demo.apk`](EstateGuard-v1.0-demo.apk) onto an Android 7.0+ phone,
+Download [`EstateGuard-v1.3-demo.apk`](EstateGuard-v1.3-demo.apk) onto an Android 7.0+ phone,
 open it, and allow "install from unknown apps" when prompted. No Play Store needed.
 
 Demo accounts (sign in with email — the OTP code is displayed on screen in demo mode):
@@ -50,6 +50,16 @@ Grant camera / microphone / location permissions when the app asks.
     share + alert banner on guard dashboard with acknowledge flow.
 12. **Profiles + 2FA** — register by email with 6-digit OTP; optional simulated biometric unlock.
 13. **Media** — voice notes, video notes and file attachments in every group chat.
+14. **Wahala-style redesign** — dark theme with yellow accent, floating tab bar with pill-style
+    active tab, red floating SOS button, and search-first resident home.
+15. **Community Watcher streak & Ambassador** — post a report every day to keep your 🔥 streak;
+    7-day streaks can apply for gold Ambassador status (profile perks, priority review).
+16. **Capture incident** — snap a photo and file a report in one flow; the photo is stored and
+    attached to the report.
+17. **Reports tab** — dedicated tab with All / ✓ Verified / My reports filters.
+18. **Estate safety index** — Calm→Critical 0–10 meter with 24h trend bars, scopes for My Area
+    (reports + advisories), Routes (checkpoints + alarms) and City (map news).
+19. **Search** — search reports, advisories and map news from the home search bar.
 
 ## 🛠 Building from source
 
@@ -97,3 +107,4 @@ too) — fine for investor demos, never do this with a production key.
 | 1.0-demo | 1 | — | First release |
 | 1.1-demo | 2 | — | QR admin, area alerts |
 | 1.2-demo | 3 | v3 | Radar, Network, check-ins; schema migrations introduced |
+| 1.3-demo | 4 | v4 | Wahala-style redesign, streak/Ambassador, incident capture photo, Reports tab, safety index, search |

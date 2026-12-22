@@ -83,12 +83,13 @@
 <div id="appScreen" class="screen hidden">
   <header class="topbar">
     <div>
-      <div class="topbar-title" id="hdrTitle">Dashboard</div>
+      <div class="topbar-title">Estate<span>Guard</span></div>
       <div class="topbar-sub" id="hdrSub"></div>
     </div>
     <div class="topbar-right">
       <div class="duty-chip off hidden" id="dutyChip">⚪ Off duty</div>
       <div class="shift-chip" id="shiftChip">☀️ Day</div>
+      <button id="bellBtn" class="topicon">🔔<span id="bellBadge" class="tabbadge hidden"></span></button>
     </div>
   </header>
 
@@ -122,6 +123,7 @@
   </main>
 
   <main id="viewHistory" class="view hidden">
+    <div id="idxBox"></div>
     <div class="card">
       <div class="row between">
         <h3>Patrol history</h3>
@@ -152,6 +154,7 @@
   </main>
 
   <main id="viewAlerts" class="view hidden">
+    <div class="backrow"><button id="btnAlertsBack" class="btn small ghost2">← Home</button></div>
     <div id="alertComposeWrap"></div>
     <div class="card">
       <div class="row between">
@@ -161,6 +164,10 @@
       <p class="muted small">Updates and tips from around the estate neighbourhood, posted by the admin team.</p>
       <div id="areaAlerts"></div>
     </div>
+  </main>
+
+  <main id="viewReports" class="view hidden">
+    <div id="reportsRoot"></div>
   </main>
 
   <main id="viewSettings" class="view hidden">
@@ -194,13 +201,15 @@
     </div>
   </main>
 
+  <button id="sosFab" class="sos-fab hidden">SOS</button>
+
   <nav class="tabbar">
-    <button class="tab active" data-tab="dash"><span class="ticon">🏠</span><span>Home</span></button>
-    <button class="tab" data-tab="patrol"><span class="ticon">📷</span><span>Patrol</span></button>
-    <button class="tab" data-tab="history"><span class="ticon">🕘</span><span>History</span></button>
-    <button class="tab" data-tab="network"><span class="ticon">🌐</span><span>Network</span></button>
-    <button class="tab" data-tab="alerts"><span class="ticon">📢</span><span>Alerts</span><span id="alertBadge" class="tabbadge hidden"></span></button>
-    <button class="tab" data-tab="settings"><span class="ticon">⚙️</span><span>Settings</span></button>
+    <button class="tab active" data-tab="dash" data-roles="guard,resident,admin"><span class="ticon">🏠</span><span>Home</span></button>
+    <button class="tab" data-tab="patrol" data-roles="guard,admin"><span class="ticon">📷</span><span>Patrol</span></button>
+    <button class="tab" data-tab="history" data-roles="guard,resident,admin"><span class="ticon">🗺️</span><span>Map</span></button>
+    <button class="tab" data-tab="reports" data-roles="resident,admin"><span class="ticon">📣</span><span>Reports</span></button>
+    <button class="tab" data-tab="network" data-roles="guard,resident,admin"><span class="ticon">🌐</span><span>Network</span></button>
+    <button class="tab" data-tab="settings" data-roles="guard,resident,admin"><span class="ticon">👤</span><span>Profile</span></button>
   </nav>
 </div>
 
