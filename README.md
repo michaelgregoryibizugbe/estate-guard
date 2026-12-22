@@ -7,7 +7,7 @@ patrols, with resident alarm and community features.
 
 ## 📱 Install (APK)
 
-Download [`HarmonyHaven-v2.1-demo.apk`](HarmonyHaven-v2.1-demo.apk) onto an Android 7.0+ phone,
+Download [`HarmonyHaven-v2.2-demo.apk`](HarmonyHaven-v2.2-demo.apk) onto an Android 7.0+ phone,
 open it, and allow "install from unknown apps" when prompted. No Play Store needed.
 
 Demo accounts (sign in with email — the OTP code is displayed on screen in demo mode):
@@ -150,4 +150,5 @@ too) — fine for investor demos, never do this with a production key.
 | 1.8-demo | 9 | v7 | UI/UX revamp: original "Sentinel" identity (ink + teal, squared chips, indicator tab bar, no inspo clone) and every preference now functional: tap-map-to-report, cluster by region, show places, show circle on radar, failed check-in escalation, safety notifications, automatic SOS near high-severity incidents, checkpoint place alerts |
 | 1.9-demo | 10 | v8 | Harmony Haven rebrand (dark + neon-green banner identity, hotlines, Residents Association), the 10 Estate Rules (admin-editable, highlighted key phrases), Official Security Notices (To/Subject/Starting/Time-window format, admin composer + end notice), live gate status chip driven by rules + active notices |
 | 2.0-demo | 11 | v9 | App fully centred on the real estate address (3B Elder Nwuba St, Lekki): map centre, patrol route + radar, checkpoint QRs, geotag fallback, demo reports/alarms re-anchored to Lekki; address shown on login, rules hub, estate status and settings; Lekki-flavoured live map news (Lekki-Epe Expy, Orchid Hotel Road, LASTMA) |
+| 2.2-demo | 13 | v10 | Firebase-ready cloud sync (Settings > Cloud sync: sign in / sync now, wired via assets/www/firebase-config.js), full unslop UI pass: every emoji replaced with a consistent inline SVG icon set (1.5 stroke) or status dots, colored glow shadows and gradient washes removed for flat surfaces, font weights normalized (400-600, hierarchy from size + color), uppercase tracked labels removed, sentence-case copy, exclamation-free strings, 4px-grid spacing with 16px side margins |
 | 2.1-demo | 12 | v10 | Local data surrounds the estate: map news geolocated as pins on the estate map (traffic/roadworks/utilities/safety/community around Orchid Hotel Rd), dashed Harmony Haven boundary ring with address tooltip, 2 extra surrounding-area demo reports, Lekki copy for stored advisories (schema v10 backfill) |
