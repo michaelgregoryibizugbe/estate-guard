@@ -498,6 +498,7 @@ function updateAlertBadge() {
   var badge = $('bellBadge');
   if (!badge) return;
   if (!u) { badge.classList.add('hidden'); return; }
+  if (state.prefs.safetyNotifs === false) { badge.classList.add('hidden'); return; }
   var seen = state.alertsSeen[u.email] || [];
   var unread = state.areaAlerts.filter(function (a) { return seen.indexOf(a.id) < 0; }).length;
   if (unread > 0) {
@@ -680,7 +681,7 @@ function renderDash() {
 
     var rep = el('div', 'card');
     rep.appendChild(el('h3', null, 'Report now'));
-    rep.appendChild(el('p', 'muted small', 'See wahala? Let people know.'));
+    rep.appendChild(el('p', 'muted small', 'See something? Let your estate know.'));
     var streakRow = el('div', 'streak-row');
     streakRow.appendChild(el('span', 'flame', '🔥'));
     var smid = el('div', null);
@@ -1218,6 +1219,12 @@ function ensureMap() {
   L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
     maxZoom: 19, attribution: '© OpenStreetMap'
   }).addTo(leafletMap);
+  leafletMap.on('click', function () {
+    if (!state.prefs.tapMapReport) return;
+    var u = currentUser();
+    if (!u || u.role === 'guard') return;
+    reportModal();
+  });
   var note = el('div', 'map-note', 'Map tiles © OpenStreetMap contributors — loads when the device is online.');
   $('mapWrap').appendChild(note);
 }
@@ -1268,21 +1275,43 @@ function drawMapMarkers() {
   if (!leafletMap) return;
   if (mapLayer) { leafletMap.removeLayer(mapLayer); mapLayer = null; }
   mapLayer = L.layerGroup();
-  var layerCps = CPS().filter(function (cp) { return cp.active !== false; });
-  layerCps.forEach(function (cp) {
-    L.circleMarker([cp.lat, cp.lng], {
-      radius: 6, color: '#64748b', fillColor: '#94a3b8', fillOpacity: 0.9, weight: 2
-    }).bindTooltip(cp.name).addTo(mapLayer);
-  });
+  if (state.prefs.showPlaces !== false) {
+    var layerCps = CPS().filter(function (cp) { return cp.active !== false; });
+    layerCps.forEach(function (cp) {
+      L.circleMarker([cp.lat, cp.lng], {
+        radius: 6, color: '#64748b', fillColor: '#94a3b8', fillOpacity: 0.9, weight: 2
+      }).bindTooltip(cp.name).addTo(mapLayer);
+    });
+  }
   var scans = filteredScans();
   var line = [];
-  scans.slice().sort(function (a, b) { return a.ts - b.ts; }).forEach(function (s) {
-    line.push([s.lat, s.lng]);
-    L.circleMarker([s.lat, s.lng], {
-      radius: 7, color: s.shift === 'night' ? '#a78bfa' : '#fbbf24',
-      fillColor: s.shift === 'night' ? '#7c3aed' : '#f59e0b', fillOpacity: 0.95, weight: 2
-    }).bindPopup('<b>' + esc(s.cpName) + '</b><br>' + esc(s.guardName) + '<br>' + fmtDT(s.ts)).addTo(mapLayer);
-  });
+  if (state.prefs.clusterRegion !== false) {
+    var groups = {};
+    scans.slice().sort(function (a, b) { return a.ts - b.ts; }).forEach(function (s) {
+      line.push([s.lat, s.lng]);
+      var k = s.cpName + '|' + s.shift;
+      (groups[k] = groups[k] || []).push(s);
+    });
+    Object.keys(groups).forEach(function (k) {
+      var arr = groups[k];
+      var last = arr[arr.length - 1];
+      var night = k.indexOf('|night') >= 0;
+      L.circleMarker([last.lat, last.lng], {
+        radius: 8 + Math.min(arr.length * 2, 10),
+        color: night ? '#a78bfa' : '#fbbf24',
+        fillColor: night ? '#7c3aed' : '#f59e0b', fillOpacity: 0.95, weight: 2
+      }).bindPopup('<b>' + esc(last.cpName) + '</b><br>' + arr.length + ' check-ins · ' + (night ? 'Night' : 'Day') +
+        '<br>last: ' + esc(last.guardName) + '<br>' + fmtDT(last.ts)).addTo(mapLayer);
+    });
+  } else {
+    scans.slice().sort(function (a, b) { return a.ts - b.ts; }).forEach(function (s) {
+      line.push([s.lat, s.lng]);
+      L.circleMarker([s.lat, s.lng], {
+        radius: 7, color: s.shift === 'night' ? '#a78bfa' : '#fbbf24',
+        fillColor: s.shift === 'night' ? '#7c3aed' : '#f59e0b', fillOpacity: 0.95, weight: 2
+      }).bindPopup('<b>' + esc(s.cpName) + '</b><br>' + esc(s.guardName) + '<br>' + fmtDT(s.ts)).addTo(mapLayer);
+    });
+  }
   if (line.length > 1) {
     L.polyline(line, { color: '#3b82f6', weight: 3, opacity: 0.6, dashArray: '6 6' }).addTo(mapLayer);
   }
@@ -1902,6 +1931,22 @@ function profileSetup() {
       segEl.appendChild(b);
     });
     body.appendChild(segEl);
+    if (u.role === 'resident') {
+      var act = el('div', 'setup-body');
+      var r1 = el('button', 'btn ghost', '📣 My reports & community votes');
+      r1.addEventListener('click', function () {
+        $('modal').classList.add('hidden');
+        showMyReports();
+      });
+      var r2 = el('button', 'btn ghost', '🚨 My SOS history');
+      r2.addEventListener('click', function () {
+        $('modal').classList.add('hidden');
+        showMySos();
+      });
+      act.appendChild(r1);
+      act.appendChild(r2);
+      body.appendChild(act);
+    }
     if (u.role === 'guard') {
       var idBtn = el('button', 'btn ghost', '🪪 My duty ID QR');
       idBtn.addEventListener('click', function () {
@@ -2484,6 +2529,7 @@ function drawRadarMarkers() {
     upsertPin('guard:' + gu.email, p.lat, p.lng, guardPinHtml(gu.name));
   });
   visibleShares().forEach(function (s) {
+    if (!s.sos && state.prefs.showCircleMap === false) return;
     var p = sharePos(s);
     if (!p) return;
     var html = s.sos ? sosPinHtml(s.byName) : memberPinHtml(s.byName, 'sharepin');
@@ -2537,6 +2583,7 @@ function sharePos(s) {
 }
 function radarTick() {
   advanceSim();
+  proximityWatch();
   if (radarMapObj && !$('radarWrap').className.match(/hidden/)) {
     initGuardSim();
     Object.keys(SIM.guards).forEach(function (em) {
@@ -2547,6 +2594,42 @@ function radarTick() {
       var p = sharePos(s);
       var key = 'share:' + s.id;
       if (radarMarkers[key]) radarMarkers[key].setLatLng([p.lat, p.lng]);
+    });
+  }
+}
+
+var sosNearDone = {};
+var placePingDone = {};
+function distM(aLat, aLng, bLat, bLng) {
+  var R = 6371000;
+  var dLat = (bLat - aLat) * Math.PI / 180;
+  var dLng = (bLng - aLng) * Math.PI / 180;
+  var h = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+    Math.cos(aLat * Math.PI / 180) * Math.cos(bLat * Math.PI / 180) *
+    Math.sin(dLng / 2) * Math.sin(dLng / 2);
+  return 2 * R * Math.asin(Math.sqrt(h));
+}
+function proximityWatch() {
+  var u = currentUser();
+  if (!u || !lastFix) return;
+  if (state.prefs.autoSosNear && u.role !== 'guard') {
+    state.reports.forEach(function (r) {
+      if (sosNearDone[r.id]) return;
+      if (sevOf(r).label !== 'High') return;
+      if (distM(lastFix.lat, lastFix.lng, r.lat, r.lng) > 150) return;
+      sosNearDone[r.id] = true;
+      triggerAlarm();
+      toast('🚨 Automatic SOS sent — you are near a high severity incident');
+    });
+  }
+  if (state.prefs.placeAlerts) {
+    state.checkpoints.forEach(function (cp) {
+      if (cp.active === false) return;
+      var k = cp.id + '|' + new Date().toDateString();
+      if (placePingDone[k]) return;
+      if (distM(lastFix.lat, lastFix.lng, cp.lat, cp.lng) > 80) return;
+      placePingDone[k] = true;
+      toast('📍 Near checkpoint: ' + cp.name);
     });
   }
 }
@@ -3687,18 +3770,22 @@ function checkinTick() {
     var grace = (ci.graceMin || 15) * 60000;
     if (Date.now() > ci.nextDue + grace) {
       ci.history.push({ due: ci.nextDue, confirmedTs: 0, missed: true });
-      state.alarms.push({
-        id: uid(), by: ci.forEmail, byName: ci.forName, ts: Date.now(),
-        loc: 'missed check-in · ' + (ci.safePlace || 'location shared'),
-        lat: ci.safeLat || (lastFix ? lastFix.lat : null),
-        lng: ci.safeLng || (lastFix ? lastFix.lng : null),
-        ack: false, kind: 'checkin', ciId: ci.id
-      });
-      state.liveShares.push({
-        id: uid(), by: ci.forEmail, byName: ci.forName, ts: Date.now(),
-        audience: { type: 'member', memberEmail: watcherEmails(ci)[0], label: 'watchers (missed check-in)' },
-        until: Date.now() + 3600000, sos: true, active: true, path: []
-      });
+      if (state.prefs.ciEscalation !== false) {
+        state.alarms.push({
+          id: uid(), by: ci.forEmail, byName: ci.forName, ts: Date.now(),
+          loc: 'missed check-in · ' + (ci.safePlace || 'location shared'),
+          lat: ci.safeLat || (lastFix ? lastFix.lat : null),
+          lng: ci.safeLng || (lastFix ? lastFix.lng : null),
+          ack: false, kind: 'checkin', ciId: ci.id
+        });
+        state.liveShares.push({
+          id: uid(), by: ci.forEmail, byName: ci.forName, ts: Date.now(),
+          audience: { type: 'member', memberEmail: watcherEmails(ci)[0], label: 'watchers (missed check-in)' },
+          until: Date.now() + 3600000, sos: true, active: true, path: []
+        });
+      } else if (ci.forEmail === (currentUser() || {}).email) {
+        toast('⏰ Check-in missed — reminder only (escalation is off in Profile & Setup)');
+      }
       if (ci.mode === 'once') ci.active = false;
       ci.nextDue = computeNextDue(ci);
       changed = true;
@@ -4042,7 +4129,7 @@ function renderReportsTab() {
 
   var createCard = el('div', 'card');
   createCard.appendChild(el('h3', null, 'Report now'));
-  createCard.appendChild(el('p', 'muted small', 'See wahala? Let people know.'));
+  createCard.appendChild(el('p', 'muted small', 'See something? Let your estate know.'));
   var big = el('button', 'report-big', '');
   big.appendChild(el('span', null, '\uff0b'));
   big.appendChild(document.createTextNode('Start a report'));
@@ -4276,7 +4363,7 @@ function indexTrendHtml(d) {
     bars.appendChild(bar);
   });
   wrap.appendChild(bars);
-  wrap.appendChild(el('div', 'trend-note', 'Up means more wahala. Silence is not safety.'));
+  wrap.appendChild(el('div', 'trend-note', 'Up means more incidents. Silence is not safety.'));
   return wrap;
 }
 function indexMoversHtml(d) {

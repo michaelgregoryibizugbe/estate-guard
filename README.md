@@ -5,7 +5,7 @@ patrols, with resident alarm and community features.
 
 ## 📱 Install (APK)
 
-Download [`EstateGuard-v1.7-demo.apk`](EstateGuard-v1.7-demo.apk) onto an Android 7.0+ phone,
+Download [`EstateGuard-v1.8-demo.apk`](EstateGuard-v1.8-demo.apk) onto an Android 7.0+ phone,
 open it, and allow "install from unknown apps" when prompted. No Play Store needed.
 
 Demo accounts (sign in with email — the OTP code is displayed on screen in demo mode):
@@ -145,3 +145,4 @@ too) — fine for investor demos, never do this with a production key.
 | 1.5-demo | 6 | v5 | Check-in create redesign (icon cards, multi-time schedule, grace/place/due/verification cards), Walk With Me checklist, Mine empty state |
 | 1.6-demo | 7 | v6 | Onboarding screens (Network/Reports/ID), quick-actions page 2, hashtags + following filter, My IDs & verify-by-code |
 | 1.7-demo | 8 | v7 | Profile redesign (stats, verified badge, Reports/Updates/Disproves tabs), Profile & Setup (Account/App/ID with Prefs/Safety/Map toggles), real-time alerts permission prompt, SOS contacts email add |
+| 1.8-demo | 9 | v7 | UI/UX revamp: original "Sentinel" identity (ink + teal, squared chips, indicator tab bar, no inspo clone) and every preference now functional: tap-map-to-report, cluster by region, show places, show circle on radar, failed check-in escalation, safety notifications, automatic SOS near high-severity incidents, checkpoint place alerts |
