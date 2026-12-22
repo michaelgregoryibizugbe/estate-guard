@@ -245,3 +245,62 @@ can other developers work on it, is there an escape hatch).
 | Supabase free project pauses after 1 idle week | cron-job.org pings the health endpoint daily — keep-alive + the scheduler in one |
 | RTDB 100 simultaneous connections | fine for pilot; radar connections only while the app is foregrounded |
 | No server = no fully-trusted logic | Security rules + App Check for writes; the cron net is the one trusted evaluator for money/escalation paths |
+
+---
+
+## Appendix B — Speed in Nigeria (latency strategy)
+
+There is no free BaaS with a server in Lagos. So the strategy is: **edge-serve the app,
+region-place the data, cache everything locally.** All figures are typical round-trips
+from Lagos on MTN/Airtel/Glo 4G.
+
+| Layer | Choice | Lagos latency | Why fast |
+|---|---|---|---|
+| App code + assets | Firebase Hosting / Cloudflare Pages CDN | ~5–30 ms | Global edge PoPs incl. Nigeria; APK bundles assets offline anyway |
+| Database (Firebase) | Firestore + RTDB in **europe-west** (Belgium) | ~120–180 ms | Closest Firebase region to West Africa; every Nigerian app on Firebase uses it |
+| Live radar | RTDB europe-west1 + local interpolation | writes 150 ms, display smooth | positions interpolate client-side every 1 s between 5 s updates |
+| Media | Firebase Storage EU bucket, CDN-cached downloads | first play ~200 ms, replays instant | the APK caches played media on device |
+| Check-in cron | Supabase eu-central + cron-job.org | n/a (server-to-server) | user never waits on it |
+| Offline path | existing localStorage queue + optimistic UI | **0 ms** | scans, reports, chat drafts queue offline and sync when back online — the app is built offline-first, so latency mostly invisible |
+
+Verdict: with the offline-first design already in the codebase, europe-west Firebase gives
+ Lagos-speed app feel. No Nigerian free hosting exists; anything "local" means paid VPS.
+
+## Appendix C — Cross-platform codebase decision (iOS + Android + tablets)
+
+**Chosen: keep the single proven web codebase, wrap it natively with Capacitor.**
+
+| Option | iOS | Android | Tablets | Rewrite? | Maintenance |
+|---|---|---|---|---|---|
+| **Capacitor wrap of existing app (chosen)** | ✅ same UI | ✅ existing APK toolchain stays | ✅ responsive CSS pass | none — 5,000 lines of working code kept | one codebase, web-stack skills |
+| Expo / React Native rewrite | ✅ | ✅ | ✅ | full rewrite of everything working now — high risk before an investor demo | more code, but native feel |
+| Flutter rewrite | ✅ | ✅ | ✅ | full rewrite + new language | new skillset |
+
+Rationale: the app already runs as a webview app with a working feature set; Capacitor
+packages the **same** assets into both stores' shells, gives native push (FCM) and
+BiometricPrompt plugins for free, and keeps one codebase. A rewrite would put the working
+demo at risk for zero new user-visible value.
+
+**The one unavoidable cost — and it is Apple's, not ours:** distributing on iOS
+(TestFlight/App Store) requires an Apple Developer account at **$99/year**. There is no
+free iOS distribution (free Apple accounts only run apps on one device for 7 days via a
+cable). Android sideloading stays ₦0 forever. Everything else — Capacitor, the web
+codebase, Firebase — is free on both platforms.
+
+**Tablet / aspect-ratio spec (frontend work, no backend impact):**
+- ≥ 600 dp width: two-pane layouts — Home shows dashboard + mini-map side by side;
+  Map view shows list + map together; chat shows group list + thread.
+- All screens keep safe-area insets (notch/home-bar) and survive 16:9, 19.5:9, 4:3, 16:10.
+- Touch targets ≥ 48 dp; the current 10-pill bottom bar becomes a side rail on tablets.
+
+## Appendix D — Division of labour ("you do the minimum")
+
+What only the owner can do (one-time, ~30 minutes of clicking — accounts need a human):
+1. Create the Google account for the Firebase project (e.g. `harmonyhaven.app@gmail.com`)
+2. In the Firebase console: create project → add Android app (package `com.estateguard.patrol`)
+   → download `google-services.json` and hand it over
+3. Create the free Supabase project (eu-central) + free cron-job.org account
+4. (Later, for iOS only) the Apple Developer $99/yr
+
+Everything else — config, code, security rules, sync layer, push wiring, Capacitor shells,
+mockups, builds, releases — is done here in the repo.
