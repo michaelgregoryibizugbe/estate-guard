@@ -1891,10 +1891,12 @@ function fromFs(f) {
   }
   return null;
 }
-function cloudApi(url, body, method) {
+function cloudApi(url, body, method, token) {
+  var headers = { 'Content-Type': 'application/json' };
+  if (token) headers['Authorization'] = 'Bearer ' + token;
   return fetch(url, {
     method: method || 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: headers,
     body: body === undefined ? undefined : JSON.stringify(body)
   }).then(function (r) {
     return r.json().then(function (j) {
@@ -1982,8 +1984,9 @@ function cloudPushAll() {
   for (var i = 0; i < writes.length; i += 400) chunks.push(writes.slice(i, i + 400));
   return chunks.reduce(function (p, chunk) {
     return p.then(function (n) {
-      return cloudApi('https://firestore.googleapis.com/v1/' + collPath(cfg, 'sync') +
-        ':commit', { writes: chunk }).then(function () { return n + chunk.length; });
+      return cloudApi('https://firestore.googleapis.com/v1/projects/' + cfg.projectId +
+        '/databases/(default)/documents:commit', { writes: chunk }, undefined, a.idToken)
+        .then(function () { return n + chunk.length; });
     });
   }, Promise.resolve(0));
 }
@@ -2002,7 +2005,7 @@ function cloudPullAll() {
   if (!cfg || !a) return Promise.reject(new Error('Sign in first'));
   var pulls = SYNC_COLLS.map(function (coll) {
     return cloudApi('https://firestore.googleapis.com/v1/' + collPath(cfg, coll) +
-      '?pageSize=300&authToken=' + encodeURIComponent(a.idToken) + '&key=' + cfg.apiKey, undefined, 'GET')
+      '?pageSize=300', undefined, 'GET', a.idToken)
       .then(function (j) {
         var n = 0;
         (j.documents || []).forEach(function (d) {

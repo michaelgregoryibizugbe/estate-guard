@@ -1,3 +1,16 @@
+# Harmony Haven Estate — EstateGuard v2.4-demo (versionCode 15, data schema v10)
+
+Investor demo build. Installs as an upgrade without losing data.
+
+## What's new
+- **Cloud sync verified live** — Firebase (harmony-haven-estate) now has Email/Password
+  auth and the europe-west Firestore database enabled; a test document was written, read
+  back and cleaned up through the app's exact REST path. Two wire bugs found and fixed in
+  the process: the batch commit now posts to the database-level `documents:commit`
+  endpoint, and pulls authenticate with a Bearer header (Firestore rejects the
+  `authToken` query parameter). Settings > Cloud sync: create your cloud account, then
+  "Sync now" pushes and pulls the whole estate dataset.
+
 # Harmony Haven Estate — EstateGuard v2.3-demo (versionCode 14, data schema v10)
 
 Investor demo build. Installs as an upgrade without losing data.
