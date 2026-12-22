@@ -1,3 +1,14 @@
+# Harmony Haven Estate — EstateGuard v2.3-demo (versionCode 14, data schema v10)
+
+Investor demo build. Installs as an upgrade without losing data.
+
+## What's new
+- **Live Firebase project connected** — the app now ships with the real Harmony Haven
+  Firebase project (harmony-haven-estate) in its config. Settings > Cloud sync is fully
+  active: create your cloud account (any email + password), then "Sync now" pushes and
+  pulls the whole estate dataset to Firestore at estates/harmony-haven. Requires the two
+  console switches below to be flipped once (Email/Password auth, Firestore database).
+
 # Harmony Haven Estate — EstateGuard v2.2-demo (versionCode 13, data schema v10)
 
 Investor demo build. Installs as an upgrade without losing data.
