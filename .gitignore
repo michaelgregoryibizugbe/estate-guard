@@ -1,0 +1,5 @@
+# secrets and local build output
+tools/service-account.json
+node_modules/
+functions/node_modules/
+*.idsig

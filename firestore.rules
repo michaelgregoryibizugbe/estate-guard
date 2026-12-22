@@ -18,7 +18,7 @@ service cloud.firestore {
     /* Put the estate owner's Google account email(s) here before deploy.
        While the placeholder is in place, NOBODY passes isRoot() — fail safe. */
     function ROOT_ADMINS() {
-      return ['REPLACE-WITH-OWNER-GOOGLE-EMAIL@gmail.com'];
+      return ['mikegregibi@gmail.com'];
     }
     function isRoot() { return verified() && me() in ROOT_ADMINS(); }
     function isAdmin() {
@@ -141,6 +141,13 @@ service cloud.firestore {
         allow read: if verified();
         allow write: if verified() && (resource.data.email == me()
           || request.resource.data.email == me() || isAdmin());
+      }
+
+      /* ---- fanout notifications: written by Cloud Functions (Admin SDK
+         bypasses rules); members read their own ---- */
+      match /notifications/{doc} {
+        allow read: if verified();
+        allow write: if false;
       }
 
       /* ---- deletions: admins, plus members deleting their own account ---- */
