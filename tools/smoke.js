@@ -1,6 +1,6 @@
 'use strict';
 const fs = require('fs');
-const path = require('path').resolve(__dirname, '..', 'assets', 'www', 'app.js');
+const path = '/workspace/estate-guard-app/assets/www/app.js';
 
 function fakeEl(tag) {
   const e = {
@@ -95,7 +95,7 @@ function tryIt(label, fn) {
   try { fn(); } catch (e) { errs.push(label + ': ' + e.message + ' @ ' + (e.stack.split('\n')[1] || '').trim()); }
 }
 // locate internal fns via a second eval exposing hooks
-const expose = src.replace('})();', 'window.__t = {switchTab, renderDash, renderReportsTab, renderSafetyIndex, showSafetyIndex, renderHistory, renderNetwork, renderSettings, renderAlerts, renderPatrol, renderAdminQr, computeIndexData, bumpStreak, incidentSheet, reportDetail, sevOf, pickPhoto, walkWithMeModal, renderCiContent, computeNextDue, networkOnboard, reportsOnboard, idHubModal, myIdsModal, verifyByCodeModal, profileSetup, rtAlertsModal, prefRow, rulesModal, gateStatus, renderNotices, renderNoticeComposer, renderGateChip, renderRulesCard, groupDisplayId, parseTags, toggleFollowTag, isRootAdmin, hasRole, roleLabel, tagChips, encText, decText, renderAccessCard, tombstone, freshEstate, askConfirm, askText, myDataModal, showDataDisclosure, ensureGuardCode, logAudit, state: function () { return state; }, login: function (email) { var u = state.users.filter(function (x) { return x.email === email; })[0]; if (!u) return false; state.session = u; save(); enterApp(); return true; }, logout: function () { state.session = null; save(); }, who: function () { return state.session ? state.session.role : null; }};})();');
+const expose = src.replace('})();', 'window.__t = {switchTab, renderDash, renderReportsTab, renderSafetyIndex, showSafetyIndex, renderHistory, renderNetwork, renderSettings, renderAlerts, renderPatrol, renderAdminQr, computeIndexData, bumpStreak, incidentSheet, reportDetail, sevOf, pickPhoto, walkWithMeModal, renderCiContent, computeNextDue, networkOnboard, reportsOnboard, idHubModal, myIdsModal, verifyByCodeModal, profileSetup, rtAlertsModal, prefRow, rulesModal, gateStatus, renderNotices, renderNoticeComposer, renderGateChip, renderRulesCard, groupDisplayId, parseTags, toggleFollowTag, isRootAdmin, hasRole, roleLabel, tagChips, encText, decText, renderAccessCard, tombstone, freshEstate, askConfirm, askText, myDataModal, showDataDisclosure, ensureGuardCode, logAudit, haversineM, scanGuard, state: function () { return state; }, login: function (email) { var u = state.users.filter(function (x) { return x.email === email; })[0]; if (!u) return false; state.session = u; save(); enterApp(); return true; }, logout: function () { state.session = null; save(); }, who: function () { return state.session ? state.session.role : null; }};})();');
 try {
   new Function(expose)();
   const t = global.window.__t;
@@ -107,6 +107,7 @@ try {
     if (!Array.isArray(st0.tombstones)) throw new Error('tombstones missing at boot');
     if (!Array.isArray(st0.auditLog)) throw new Error('auditLog missing at boot');
     if (st0.guardCode === undefined) throw new Error('guardCode missing at boot');
+    if (!Array.isArray(st0.errors)) throw new Error('errors missing at boot');
     tryIt('tombstone roundtrip', () => {
       const st = t.state();
       st.checkpoints.push({ id: 'CP-TEST', name: 'Test CP', lat: 6.4459, lng: 3.547, active: true });
@@ -226,6 +227,19 @@ tryIt('xss name neutralized', () => {
   t2.renderAccessCard();
   if (global.window.__pwned) throw new Error('XSS executed');
   evil.name = 'James Lim';
+});
+tryIt('scanGuard rejects', () => {
+  const t3 = global.window.__t;
+  const cp = { id: 'CP-X', name: 'X', lat: 6.4459, lng: 3.547 };
+  if (t3.scanGuard(cp, { lat: cp.lat, lng: cp.lng, acc: 50, approx: true }) === null) throw new Error('approx should reject');
+  if (t3.scanGuard(cp, { lat: cp.lat, lng: cp.lng, acc: 300, approx: false }) === null) throw new Error('weak gps should reject');
+  if (t3.scanGuard(cp, { lat: cp.lat + 0.02, lng: cp.lng, acc: 20, approx: false }) === null) throw new Error('far scan should reject');
+  const ok = t3.scanGuard(cp, { lat: cp.lat, lng: cp.lng, acc: 20, approx: false });
+  if (ok !== null) throw new Error('valid scan rejected: ' + ok);
+});
+tryIt('haversine sane', () => {
+  const d = global.window.__t.haversineM(6.4459, 3.5470, 6.4459, 3.5471);
+  if (d < 5 || d > 20) throw new Error('haversine ' + d);
 });
 if (errs.length) { console.log('ERRORS:\n' + errs.join('\n')); process.exit(1); }
 console.log('ALL_RENDER_PATHS_OK');

@@ -55,6 +55,7 @@ function showModal(title, bodyEl) {
   b.appendChild(bodyEl);
   $('modal').classList.remove('hidden');
 }
+var _mc = $('modalClose'); if (_mc) _mc.setAttribute('aria-label', 'Close');
 $('modalClose').addEventListener('click', function () { $('modal').classList.add('hidden'); });
 $('modal').addEventListener('click', function (e) {
   if (e.target === $('modal')) $('modal').classList.add('hidden');
@@ -151,6 +152,8 @@ function seedState() {
     tombstones: [],
     guardCode: null,
     auditLog: [],
+    errors: [],
+    disclosureTs: null,
     streak: { count: 0, lastDay: null },
     ambassador: false,
     rtAlerts: {},
@@ -177,7 +180,7 @@ function seedState() {
  *   v10 = map news geolocated around the estate + Lekki copy (current)
  * Old states are backed up under <STATE_KEY>.backup.<version> first.
  */
-var SCHEMA_VERSION = 13;
+var SCHEMA_VERSION = 14;
 
 var DEFAULT_PREFS = {
   tapMapReport: true,
@@ -204,6 +207,8 @@ function ensureCoreArrays(s) {
   if (!Array.isArray(s.tombstones)) s.tombstones = [];
   if (!Array.isArray(s.auditLog)) s.auditLog = [];
   if (s.guardCode === undefined) s.guardCode = null;
+  if (!Array.isArray(s.errors)) s.errors = [];
+  if (s.disclosureTs === undefined) s.disclosureTs = null;
   if (Array.isArray(s.liveShares)) {
     var now0 = Date.now();
     s.liveShares = s.liveShares.filter(function (ls) { return !ls.until || ls.until > now0; });
@@ -264,6 +269,11 @@ var MIGRATIONS = {
   12: function (s) { /* v12 -> v13: audit trail + guard join code */
     if (!Array.isArray(s.auditLog)) s.auditLog = [];
     if (s.guardCode === undefined) s.guardCode = null;
+    return s;
+  },
+  13: function (s) { /* v13 -> v14: crash telemetry, consent record, GPS accuracy */
+    if (!Array.isArray(s.errors)) s.errors = [];
+    if (s.disclosureTs === undefined) s.disclosureTs = null;
     return s;
   },
   10: function (s) { /* v10 -> v11: rbac - root admins, member tags */
@@ -754,6 +764,7 @@ function showDataDisclosure() {
   var b = el('button', 'btn primary', 'I understand');
   b.addEventListener('click', function () {
     state.disclosureSeen = true;
+    state.disclosureTs = Date.now();
     save();
     $('modal').classList.add('hidden');
   });
@@ -1424,8 +1435,34 @@ $('btnScanSim').addEventListener('click', function () {
   doScan(next, null);
 });
 
+function haversineM(lat1, lng1, lat2, lng2) {
+  var R = 6371000, rad = Math.PI / 180;
+  var dLat = (lat2 - lat1) * rad, dLng = (lng2 - lng1) * rad;
+  var a = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+    Math.cos(lat1 * rad) * Math.cos(lat2 * rad) * Math.sin(dLng / 2) * Math.sin(dLng / 2);
+  return 2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+function scanGuard(cp, fix) {
+  if (!fix || fix.approx) return 'No GPS fix — turn on location and try again';
+  if (fix.acc > 150) return 'GPS too weak (±' + Math.round(fix.acc) + 'm) — step outside and retry';
+  var dist = haversineM(fix.lat, fix.lng, cp.lat, cp.lng);
+  if (dist > 500) return 'You are ' + Math.round(dist) + 'm from ' + cp.name + ' — go to the checkpoint to scan';
+  var mine = todayScansFor(currentUser().email);
+  if (mine.length) {
+    var last = mine[mine.length - 1];
+    var hours = (Date.now() - last.ts) / 3600000;
+    if (hours > 0 && hours < 0.5) {
+      var km = haversineM(last.lat, last.lng, fix.lat, fix.lng) / 1000;
+      if (km / hours > 250) return 'Impossible movement since the last check-in — scan rejected';
+    }
+  }
+  return null;
+}
+
 function doScan(cp, videoEl) {
   getFix(function (fix) {
+    var guardMsg = scanGuard(cp, fix);
+    if (guardMsg) { toast(guardMsg, true); return; }
     var ts = Date.now();
     var scan = {
       id: uid(), cpId: cp.id, cpName: cp.name,
@@ -2187,7 +2224,7 @@ function renderCircleMap(g) {
 /* ================= cloud store (Phase 0 - Firebase REST, zero native deps) ================= */
 var CLOUD_KEY = 'eg_cloud_auth_v1';
 var ESTATE_ID = 'harmony-haven';
-var SYNC_COLLS = ['users', 'scans', 'reports', 'messages', 'notices', 'rules', 'checkpoints', 'checkins', 'alarms', 'groups', 'areaAlerts', 'liveShares', 'checkinBlocks', 'dutyLog', 'tombstones', 'auditLog'];
+var SYNC_COLLS = ['users', 'scans', 'reports', 'messages', 'notices', 'rules', 'checkpoints', 'checkins', 'alarms', 'groups', 'areaAlerts', 'liveShares', 'checkinBlocks', 'dutyLog', 'tombstones', 'auditLog', 'errors'];
 var cloudSyncing = false;
 
 function cloudCfg() { return (typeof window !== 'undefined' && window.EG_FIREBASE_CONFIG) || null; }
@@ -2274,9 +2311,10 @@ function cloudSignUp(email, pass) {
   return cloudApi('https://identitytoolkit.googleapis.com/v1/accounts:signUp?key=' + cfg.apiKey,
     { email: email, password: pass, returnSecureToken: true })
     .then(function (j) {
-      var a = { idToken: j.idToken, refreshToken: j.refreshToken, localId: j.localId, email: email };
+      var a = { idToken: j.idToken, refreshToken: j.refreshToken, localId: j.localId, email: email,
+        emailVerified: j.emailVerified || false };
       cloudSaveAuth(a);
-      return a;
+      return cloudSendVerification(a).catch(function () {}).then(function () { return a; });
     });
 }
 function cloudSignIn(email, pass) {
@@ -2285,10 +2323,32 @@ function cloudSignIn(email, pass) {
   return cloudApi('https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=' + cfg.apiKey,
     { email: email, password: pass, returnSecureToken: true })
     .then(function (j) {
-      var a = { idToken: j.idToken, refreshToken: j.refreshToken, localId: j.localId, email: email };
+      var a = { idToken: j.idToken, refreshToken: j.refreshToken, localId: j.localId, email: email,
+        emailVerified: j.emailVerified || false };
       cloudSaveAuth(a);
       return a;
     });
+}
+function cloudSendVerification(a) {
+  var cfg = cloudCfg();
+  if (!cfg || !a) return Promise.reject(new Error('Sign in first'));
+  return cloudApi('https://identitytoolkit.googleapis.com/v1/accounts:sendOobCode?key=' + cfg.apiKey,
+    { requestType: 'VERIFY_EMAIL', idToken: a.idToken });
+}
+function cloudLookupVerified(a) {
+  var cfg = cloudCfg();
+  if (!cfg || !a) return Promise.resolve(a);
+  return cloudApi('https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=' + cfg.apiKey,
+    { idToken: a.idToken })
+    .then(function (j) {
+      var u = (j.users || [])[0];
+      if (u) {
+        a.emailVerified = !!u.emailVerified;
+        cloudSaveAuth(a);
+      }
+      return a;
+    })
+    .catch(function () { return a; });
 }
 function cloudSignOut() { cloudSaveAuth(null); }
 function cloudWipeAll() {
@@ -2532,7 +2592,16 @@ function cloudPullAll() {
 function cloudSyncNow() {
   if (cloudSyncing) return Promise.resolve('busy');
   if (!cloudCfg()) return Promise.reject(new Error('Cloud not configured - add assets/www/firebase-config.js'));
-  if (!cloudAuth()) return Promise.reject(new Error('Sign in to the cloud first'));
+  var preAuth = cloudAuth();
+  if (!preAuth) return Promise.reject(new Error('Sign in to the cloud first'));
+  if (preAuth.emailVerified === false) {
+    return cloudLookupVerified(preAuth).then(function (a2) {
+      if (a2.emailVerified === false) {
+        throw new Error('Verify your email to sync - check your inbox (Profile > Cloud sync to resend)');
+      }
+      return cloudSyncNow();
+    });
+  }
   cloudSyncing = true;
   return cloudRefresh()
     .then(function () { return cloudPushAll(); })
@@ -2630,6 +2699,16 @@ function renderCloudCard() {
     kv.appendChild(el('span', 'k', 'Signed in'));
     kv.appendChild(el('span', null, a.email));
     card.appendChild(kv);
+    if (a.emailVerified === false) {
+      card.appendChild(el('p', 'chip warn', 'Email not verified - sync is blocked'));
+      var rv = el('button', 'btn ghost2', 'Resend verification email');
+      rv.addEventListener('click', function () {
+        cloudSendVerification(a)
+          .then(function () { toast('Verification email sent to ' + a.email); })
+          .catch(function () { toast('Could not send - sign in again', true); });
+      });
+      card.appendChild(rv);
+    }
     var st = el('button', 'btn primary', cloudSyncing ? 'Syncing...' : 'Sync now (push + pull)');
     st.addEventListener('click', function () { cloudSyncNow().catch(function () {}); });
     var out = el('button', 'btn ghost', 'Sign out of cloud');
@@ -2889,6 +2968,15 @@ function renderAccessCard() {
         card.appendChild(row);
       });
       if (entries.length > 100) card.appendChild(el('p', 'muted small', 'Showing the last 100 of ' + entries.length + ' actions'));
+      var errs = (state.errors || []).slice().reverse();
+      if (errs.length) {
+        card.appendChild(el('p', null, 'Device errors (' + errs.length + ')'));
+        errs.slice(0, 20).forEach(function (er) {
+          var row = el('div', 'user-row');
+          row.appendChild(el('span', null, fmtDT(er.ts) + ' · ' + (er.msg || 'unknown').slice(0, 90)));
+          card.appendChild(row);
+        });
+      }
     }
   }
 
@@ -3234,6 +3322,7 @@ function rtAlertsModal() {
   var box = el('div');
   box.appendChild(el('h3', 'rt-title', 'Turn on real-time alerts'));
   var close = el('button', 'rt-close', '');
+  close.setAttribute('aria-label', 'Dismiss');
   close.addEventListener('click', function () {
     state.rtAlerts[u.email] = 'later';
     save();
@@ -6197,6 +6286,30 @@ function verifyByCodeModal() {
 }
 
 /* ================= boot ================= */
+var APP_VERSION_CODE = 22;
+function checkForcedUpdate() {
+  try {
+    fetch('https://raw.githubusercontent.com/michaelgregoryibizugbe/estate-guard/main/MIN_VERSION.json')
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (j) {
+        if (!j || typeof j.minVersionCode !== 'number') return;
+        if (APP_VERSION_CODE >= j.minVersionCode) return;
+        var ov = document.createElement('div');
+        ov.style.cssText = 'position:fixed;inset:0;z-index:9999;background:#0b1220;color:#f4f4f5;' +
+          'display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px;text-align:center';
+        var h = document.createElement('h2');
+        h.textContent = 'Update required';
+        var p = document.createElement('p');
+        p.style.cssText = 'max-width:320px;line-height:1.5;opacity:.8';
+        p.textContent = j.message || 'This app version is no longer supported. Install the latest APK from the estate repository to continue.';
+        ov.appendChild(h); ov.appendChild(p);
+        document.body.appendChild(ov);
+      })
+      .catch(function () {});
+  } catch (e) {}
+}
+setTimeout(checkForcedUpdate, 2500);
+
 loadState();
 var lastErrMsg = '', lastErrAt = 0;
 window.addEventListener('error', function (e) {
@@ -6204,6 +6317,13 @@ window.addEventListener('error', function (e) {
   var now = Date.now();
   if (m === lastErrMsg && now - lastErrAt < 3000) return;
   lastErrMsg = m; lastErrAt = now;
+  try {
+    state.errors = state.errors || [];
+    state.errors.push({ id: uid(), msg: String(m).slice(0, 300), src: String(e.filename || '').slice(-80),
+      line: e.lineno || 0, ts: now });
+    if (state.errors.length > 50) state.errors = state.errors.slice(-50);
+    save();
+  } catch (err) {}
   toast('Error: ' + m, true);
 });
 if (state.session) {

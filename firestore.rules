@@ -2,32 +2,167 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    function signedIn() {
-      return request.auth != null;
+    /* ============================================================
+       Harmony Haven Estate — production baseline rules
+       Deploy:  firebase deploy --only firestore:rules
+       SETUP (one line): put the estate owner's Google account email
+       in ROOT_ADMINS below before deploying. That allowlist is the
+       server-side trust anchor — the APK no longer decides who is root.
+       All writes require a VERIFIED email account.
+       ============================================================ */
+
+    function signedIn() { return request.auth != null; }
+    function verified() { return signedIn() && request.auth.token.email_verified == true; }
+    function me() { return request.auth.token.email; }
+
+    /* Put the estate owner's Google account email(s) here before deploy.
+       While the placeholder is in place, NOBODY passes isRoot() — fail safe. */
+    function ROOT_ADMINS() {
+      return ['REPLACE-WITH-OWNER-GOOGLE-EMAIL@gmail.com'];
+    }
+    function isRoot() { return verified() && me() in ROOT_ADMINS(); }
+    function isAdmin() {
+      return isRoot() || (
+        verified() &&
+        me() in get(/databases/$(database)/documents/estates/harmony-haven/meta/rootAdmins).data.emails
+      );
+    }
+    function isSelf(field) { return verified() && request.resource.data[field] == me(); }
+
+    match /estates/harmony-haven {
+
+      /* ---- the trust anchor: only allowlisted owners manage roots ---- */
+      match /meta/rootAdmins {
+        allow read: if verified();
+        allow write: if isRoot();
+      }
+      match /meta/guardCode {
+        allow read: if verified();
+        allow write: if isAdmin();
+      }
+      match /meta/dutyStatus {
+        allow read: if verified();
+        allow write: if verified();
+      }
+      match /meta/{doc} {
+        allow read: if true;      // public read so old builds can check minVersion
+        allow write: if false;    // managed from the Firebase console only
+      }
+
+      /* ---- accounts: self-registration, admin management ---- */
+      match /users/{userId} {
+        allow read: if verified();
+        allow create: if verified() && request.resource.data.email == me()
+          && request.resource.data.role in ['resident', 'guard'];
+        allow update: if isAdmin()
+          || (verified() && request.resource.data.email == me()
+              && request.resource.data.role == resource.data.role
+              && request.resource.data.keys().hasOnly(
+                   resource.data.keys().toSet().union(['name', 'bioEnabled', 'tags', 'active'])));
+        allow delete: if isAdmin();
+      }
+
+      /* ---- owner-managed estate configuration ---- */
+      match /checkpoints/{doc} {
+        allow read: if verified();
+        allow create, update: if isAdmin();
+        allow delete: if isAdmin();
+      }
+      match /rules/{doc} {
+        allow read: if verified();
+        allow write: if isAdmin();
+      }
+      match /notices/{doc} {
+        allow read: if verified();
+        allow write: if isAdmin();
+      }
+      match /auditLog/{doc} {
+        allow read: if isAdmin();
+        allow create: if verified();
+        allow update, delete: if false;
+      }
+
+      /* ---- member-created content ---- */
+      match /groups/{doc} {
+        allow read: if verified();
+        allow create: if verified();
+        allow update: if verified() && (me() in request.resource.data.members || isAdmin());
+        allow delete: if isAdmin() || (verified() && resource.data.createdBy == me());
+      }
+      match /messages/{doc} {
+        allow read: if verified();
+        allow create: if isSelf('author');
+        allow update, delete: if isAdmin() || (verified() && resource.data.author == me());
+      }
+      match /scans/{doc} {
+        allow read: if verified();
+        allow create: if isSelf('guardEmail');
+        allow update, delete: if isAdmin();
+      }
+      match /reports/{doc} {
+        allow read: if verified();
+        allow create: if isSelf('by');
+        allow update: if verified() && (resource.data.by == me() || isAdmin());
+        allow delete: if isAdmin();
+      }
+      match /alarms/{doc} {
+        allow read: if verified();
+        allow create: if isSelf('by');
+        allow update: if verified();
+        allow delete: if isAdmin();
+      }
+      match /liveShares/{doc} {
+        allow read: if verified();
+        allow create: if isSelf('by');
+        allow update: if verified() && (resource.data.by == me() || isAdmin());
+        allow delete: if isAdmin();
+      }
+      match /checkins/{doc} {
+        allow read: if verified();
+        allow create, update: if verified();
+        allow delete: if isAdmin();
+      }
+      match /checkinBlocks/{doc} {
+        allow read: if verified();
+        allow create: if isSelf('owner');
+        allow update, delete: if verified() && resource.data.owner == me();
+      }
+      match /dutyLog/{doc} {
+        allow read: if verified();
+        allow create: if isSelf('email');
+        allow update, delete: if false;
+      }
+      match /areaAlerts/{doc} {
+        allow read: if verified();
+        allow create: if isSelf('by');
+        allow update, delete: if isAdmin();
+      }
+      match /sosContacts/{doc} {
+        allow read: if verified();
+        allow write: if verified() && (resource.data.email == me()
+          || request.resource.data.email == me() || isAdmin());
+      }
+
+      /* ---- deletions: admins, plus members deleting their own account ---- */
+      match /tombstones/{doc} {
+        allow read: if verified();
+        allow create: if isAdmin() || (
+          verified() &&
+          request.resource.data.coll == 'users' &&
+          get(/databases/$(database)/documents/estates/harmony-haven/users/$(request.resource.data.targetId)).data.email == me()
+        );
+        allow update, delete: if false;
+      }
+
+      /* ---- crash telemetry: members report, admins read ---- */
+      match /errors/{doc} {
+        allow read: if isAdmin();
+        allow create: if verified();
+        allow update, delete: if false;
+      }
     }
 
-    /* Estate data lives under estates/{estateId}/{collection}/{doc}.
-       Baseline: any signed-in estate member may read and write.
-       These rules close the open-anonymous hole and give you a starting
-       point for per-role enforcement once role claims exist. */
-
-    match /estates/{estateId}/{collection}/{docId} {
-      allow read: if signedIn();
-      allow create, update: if signedIn()
-        && request.resource.data.estateId == estateId;
-      allow delete: if signedIn();
-    }
-
-    /* Root-admin / duty / guard-code meta docs: read by members,
-       written only via the sync flow (signed in). Tighten with custom
-       claims when you add an admin backend. */
-    match /estates/{estateId}/meta/{docId} {
-      allow read: if signedIn();
-      allow write: if signedIn();
-    }
-
-    /* Everything else: deny by default (this line is implicit,
-       spelled out for clarity) */
+    /* default deny */
     match /{document=**} {
       allow read, write: if false;
     }

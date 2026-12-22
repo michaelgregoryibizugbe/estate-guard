@@ -1,6 +1,6 @@
 'use strict';
 const fs = require('fs');
-const src = fs.readFileSync(require('path').resolve(__dirname, '..', 'assets', 'www', 'app.js'), 'utf8');
+const src = fs.readFileSync('/workspace/estate-guard-app/assets/www/app.js', 'utf8');
 
 function fakeEl(tag) {
   const e = {
@@ -77,7 +77,7 @@ const expose = src.replace('})();',
 new Function(expose)();
 const t = global.window.__mig;
 const errs = [];
-if (t.version() !== 13) errs.push('version is ' + t.version() + ', expected 13');
+if (t.version() !== 14) errs.push('version is ' + t.version() + ', expected 14');
 var mn = t.getState().mapNews;
 if (mn.length && (mn[0].lat === undefined || mn[0].lat === null)) errs.push('mapNews not geolocated');
 if (mn.some(function (n) { return String(n.title).indexOf('Greenview') >= 0; })) errs.push('mapNews copy not Lekki-ized');
@@ -101,8 +101,9 @@ if (s.users.length !== 3) errs.push('users lost in migration');
 if (!Array.isArray(s.tombstones)) errs.push('tombstones not defaulted');
 if (!Array.isArray(s.auditLog)) errs.push('auditLog not defaulted');
 if (s.guardCode === undefined) errs.push('guardCode not defaulted');
+if (!Array.isArray(s.errors)) errs.push('errors not defaulted');
 var eg = s.groups.filter(function (g) { return g.kind === 'estate' && g.members.indexOf('priya@haven.ng') >= 0; })[0];
 if (!eg) errs.push('estate group lost or real member removed');
 if (errs.length) { console.log('MIGRATION FAIL:\n' + errs.join('\n')); process.exit(1); }
-console.log('MIGRATION_OK: v3 -> v13, backup kept, mixed real data preserved, demo content no longer seeded');
+console.log('MIGRATION_OK: v3 -> v14, backup kept, mixed real data preserved, demo content no longer seeded');
 process.exit(0);

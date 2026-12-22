@@ -1,3 +1,38 @@
+# Harmony Haven Estate — EstateGuard v3.1-demo (versionCode 22, data schema v14)
+
+Accountability + verification hardening release. Installs as an upgrade without losing
+data (v13 -> v14 migration backfills the new fields).
+
+**Signing change:** this build is signed with a new private release keystore
+(`harmonyhaven-release.keystore`, password held by the estate owner, never committed).
+Install over an older build requires a one-time uninstall/reinstall.
+
+## What changed
+- **Error telemetry** — the last 50 runtime errors are captured locally, synced, and
+  visible to admins under Settings > Access control > Audit, so support requests come
+  with evidence instead of "it does not work".
+- **Email verification required for cloud sync** — sign-up now sends a verification
+  email automatically; sync stays read-only until the address is verified, with a
+  resend button in the cloud card.
+- **GPS anti-spoofing on checkpoint scans** — a scan is rejected when the fix is
+  approximate (mock location), accuracy is worse than 150 m, the checkpoint is more
+  than 500 m from the guard, or the implied movement speed exceeds 250 km/h.
+- **Forced upgrade** — the app checks `MIN_VERSION.json` at startup and blocks the UI
+  with an update notice if the installed build is below the supported minimum.
+- **Consent timestamp** — the moment the data-use disclosure was accepted is recorded
+  and synced with the account.
+- **Strict Firestore rules committed** (`firestore.rules`): verified-email-only writes,
+  role- and ownership-scoped per collection, root admins anchored to a deploy-time
+  allowlist (see SECURITY.md), audit log and error reports append-only. Deploy with
+  `firebase login && firebase deploy --only firestore:rules` after putting the owner's
+  Google email into `ROOT_ADMINS()` in the rules file.
+- **Privacy + security docs** — PRIVACY_POLICY.md and SECURITY.md added; repository
+  ships `firebase.json`, `.firebaserc`, `MIN_VERSION.json`.
+- Accessibility labels on modal and alert close buttons.
+
+
+---
+
 # Harmony Haven Estate — EstateGuard v3.0-demo (versionCode 21, data schema v13)
 
 Security-hardening release addressing the top findings of the full vulnerability audit.
