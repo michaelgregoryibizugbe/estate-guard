@@ -5,7 +5,7 @@ patrols, with resident alarm and community features.
 
 ## 📱 Install (APK)
 
-Download [`EstateGuard-v1.3-demo.apk`](EstateGuard-v1.3-demo.apk) onto an Android 7.0+ phone,
+Download [`EstateGuard-v1.4-demo.apk`](EstateGuard-v1.4-demo.apk) onto an Android 7.0+ phone,
 open it, and allow "install from unknown apps" when prompted. No Play Store needed.
 
 Demo accounts (sign in with email — the OTP code is displayed on screen in demo mode):
@@ -60,6 +60,16 @@ Grant camera / microphone / location permissions when the app asks.
 18. **Estate safety index** — Calm→Critical 0–10 meter with 24h trend bars, scopes for My Area
     (reports + advisories), Routes (checkpoints + alarms) and City (map news).
 19. **Search** — search reports, advisories and map news from the home search bar.
+20. **Incident type picker** — bottom sheet with searchable incident types (Assault, Banditry,
+    Alcohol, Fire, Civil unrest, Infrastructure…), Take photo / Record video / Evidence gallery,
+    and **saved drafts** you can continue later.
+21. **Report details & severity** — View Details modal with severity pill (Low/Moderate/High · N/10),
+    full text, photo evidence and votes.
+22. **Map-filtered reports** — Nearby active / Map filtered tabs on the Reports tab.
+23. **Safety index detail** — "What's moving the index" category breakdown with +N deltas and bars,
+    "↑↓ % vs 24h" trend, City location chip, and Index tools (Index history / Band alerts /
+    Watchlist — early access BETA).
+24. **Walk With Me onboarding** — explainer screen with map preview before starting a shared walk.
 
 ## 🛠 Building from source
 
@@ -108,3 +118,4 @@ too) — fine for investor demos, never do this with a production key.
 | 1.1-demo | 2 | — | QR admin, area alerts |
 | 1.2-demo | 3 | v3 | Radar, Network, check-ins; schema migrations introduced |
 | 1.3-demo | 4 | v4 | Wahala-style redesign, streak/Ambassador, incident capture photo, Reports tab, safety index, search |
+| 1.4-demo | 5 | v5 | Incident type picker + drafts, report details & severity, map-filtered reports, index movers/tools, Walk With Me onboarding |

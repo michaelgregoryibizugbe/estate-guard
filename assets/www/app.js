@@ -150,6 +150,7 @@ function seedState() {
     registeredBio: [],
     streak: { count: 0, lastDay: null },
     ambassador: false,
+    drafts: [],
     demoSeeded: false
   };
   return s;
@@ -160,10 +161,12 @@ function seedState() {
  * shape changes. On boot, every stored state is upgraded in order:
  *   v1 = first release (users/scans/alarms/messages only)
  *   v2 = network, reports, live shares, check-ins, SOS contacts
- *   v3 = hardened defaults + demo seed flag (current)
+ *   v3 = hardened defaults + demo seed flag
+ *   v4 = streak/ambassador
+ *   v5 = saved report drafts (current)
  * Old states are backed up under <STATE_KEY>.backup.<version> first.
  */
-var SCHEMA_VERSION = 4;
+var SCHEMA_VERSION = 5;
 
 function ensureCoreArrays(s) {
   ['scans', 'alarms', 'messages', 'users', 'areaAlerts', 'dutyLog', 'groups', 'reports',
@@ -172,6 +175,7 @@ function ensureCoreArrays(s) {
   });
   if (!s.sosContacts || typeof s.sosContacts !== 'object') s.sosContacts = {};
   if (!Array.isArray(s.mapNews)) s.mapNews = [];
+  if (!Array.isArray(s.drafts)) s.drafts = [];
   if (!s.dutyStatus || typeof s.dutyStatus !== 'object') s.dutyStatus = {};
   if (!s.alertsSeen || typeof s.alertsSeen !== 'object') s.alertsSeen = {};
   if (!Array.isArray(s.checkpoints) || !s.checkpoints.length) {
@@ -223,6 +227,9 @@ var MIGRATIONS = {
     if (s.streak.count === undefined) s.streak.count = 0;
     if (s.streak.lastDay === undefined) s.streak.lastDay = null;
     if (s.ambassador === undefined) s.ambassador = false;
+  },
+  4: function (s) { /* v4 -> v5: saved report drafts */
+    if (!Array.isArray(s.drafts)) s.drafts = [];
   }
 };
 
@@ -2430,7 +2437,19 @@ function shareLiveModal() {
 }
 
 /* ================= community reports ================= */
-var REPORT_CATS = ['Suspicious', 'Theft', 'Noise', 'Traffic', 'Vandalism', 'Lost & found', 'Other'];
+var REPORT_CATS = ['Suspicious', 'Theft', 'Assault', 'Banditry', 'Beating', 'Alcohol',
+  'Noise', 'Traffic', 'Vandalism', 'Fire', 'Civil unrest', 'Infrastructure',
+  'Blocking Justice', 'Lost & found', 'Other'];
+var CAT_ICONS = {
+  'Suspicious': ['k-red', '\ud83d\udd75\ufe0f'], 'Theft': ['k-dark', '\ud83d\udd2a'],
+  'Assault': ['k-red', '\ud83d\udde1\ufe0f'], 'Banditry': ['k-red', '\ud83e\udd77'],
+  'Beating': ['k-red', '\ud83e\udd3a'], 'Alcohol': ['k-orange', '\ud83c\udf7a'],
+  'Noise': ['k-blue', '\ud83d\udd0a'], 'Traffic': ['k-blue', '\ud83d\udea6'],
+  'Vandalism': ['k-orange', '\ud83e\uddf1'], 'Fire': ['k-orange', '\ud83d\udd25'],
+  'Civil unrest': ['k-dark', '\ud83d\udea8'], 'Infrastructure': ['k-teal', '\ud83c\udfd7\ufe0f'],
+  'Blocking Justice': ['k-dark', '\u2696\ufe0f'], 'Lost & found': ['k-teal', '\ud83d\udce6'],
+  'Other': ['k-blue', '\u26a0\ufe0f']
+};
 
 function renderReportsNow(c) {
   var u = currentUser();
@@ -2497,30 +2516,146 @@ function voteReport(id, dir) {
   save();
   renderDash();
 }
-function reportModal() {
+var incidentTab = 'types';
+var incidentSearch = '';
+
+function incidentSheet() {
   var u = currentUser();
   var box = el('div');
-  box.appendChild(el('label', 'lbl', 'What is it about?'));
-  var cats = el('div', 'cats');
-  var pick = REPORT_CATS[0];
-  REPORT_CATS.forEach(function (c, i) {
-    var b = el('button', 'cat' + (i === 0 ? ' on' : ''), c);
-    b.addEventListener('click', function () {
-      pick = c;
-      var all = cats.querySelectorAll('.cat');
-      for (var j = 0; j < all.length; j++) all[j].classList.remove('on');
-      b.classList.add('on');
+
+  var tabs = el('div', 'sheet-tabs');
+  var t1 = el('button', 'sheet-tab' + (incidentTab === 'types' ? ' on' : ''), '\ud83d\udee1\ufe0f Incident types');
+  var t2 = el('button', 'sheet-tab' + (incidentTab === 'drafts' ? ' on' : ''), '\ud83d\udcec Drafts ');
+  var badge = el('span', 'sheet-badge', String(state.drafts.length));
+  t2.appendChild(badge);
+  t1.addEventListener('click', function () { incidentTab = 'types'; incidentSheet(); });
+  t2.addEventListener('click', function () { incidentTab = 'drafts'; incidentSheet(); });
+  tabs.appendChild(t1);
+  tabs.appendChild(t2);
+  box.appendChild(tabs);
+
+  if (incidentTab === 'types') {
+    var inp = document.createElement('input');
+    inp.type = 'text';
+    inp.placeholder = 'Search incident types…';
+    inp.value = incidentSearch;
+    inp.addEventListener('input', function () {
+      incidentSearch = inp.value;
+      refreshList();
     });
-    cats.appendChild(b);
-  });
-  box.appendChild(cats);
+    box.appendChild(inp);
+
+    var media = el('div', 'media-tiles');
+    [['\ud83d\udcf7', 'Take photo', function () { pickPhoto('image/*'); }],
+     ['\ud83d\udcf9', 'Record video', function () { pickPhoto('video/*'); }],
+     ['\ud83d\uddc2\ufe0f', 'Evidence gallery', function () { pickPhoto('image/*', true); }]
+    ].forEach(function (m) {
+      var tile = el('button', 'media-tile', '');
+      tile.appendChild(el('span', 'mt-ico', m[0]));
+      tile.appendChild(el('span', 'mt-lbl', m[1]));
+      tile.addEventListener('click', m[2]);
+      media.appendChild(tile);
+    });
+    box.appendChild(media);
+
+    var listWrap = el('div', 'cat-grid');
+    box.appendChild(listWrap);
+    function refreshList() {
+      listWrap.innerHTML = '';
+      var q = incidentSearch.trim().toLowerCase();
+      var shown = 0;
+      REPORT_CATS.forEach(function (c) {
+        if (q && c.toLowerCase().indexOf(q) < 0) return;
+        if (shown >= 12) return;
+        shown++;
+        var ic = CAT_ICONS[c] || ['k-blue', '\ud83d\udcc3'];
+        var chip = el('button', 'cat-chip', '');
+        chip.appendChild(el('span', 'cc-ico ' + ic[0], ic[1]));
+        chip.appendChild(el('span', 'cc-lbl', c));
+        chip.addEventListener('click', function () {
+          reportModal(c);
+        });
+        listWrap.appendChild(chip);
+      });
+      if (!shown) listWrap.appendChild(el('div', 'empty', 'No incident type matches. Pick Other and describe it.'));
+    }
+    refreshList();
+  } else {
+    box.appendChild(el('h4', 'sheet-h', 'Your saved drafts'));
+    if (!state.drafts.length) {
+      box.appendChild(el('div', 'draft-empty', ''));
+      box.lastChild.appendChild(el('div', 'de-ico', '\ud83d\udcec'));
+      box.lastChild.appendChild(el('div', 'de-t', 'No saved drafts yet'));
+      box.lastChild.appendChild(el('div', 'de-s', 'Save a report as a draft to continue it here.'));
+    } else {
+      state.drafts.slice().sort(function (a, b) { return b.ts - a.ts; }).forEach(function (d) {
+        var row = el('div', 'draft-row');
+        row.appendChild(el('div', 'dr-cat', d.cat));
+        row.appendChild(el('div', 'dr-txt', (d.text || '(no text)') ));
+        row.appendChild(el('div', 'dr-ago', fmtAgo(d.ts)));
+        var open = el('button', 'btn small', 'Continue');
+        open.addEventListener('click', function () { reportModal(d.cat, d.id); });
+        var del = el('button', 'btn small ghost', '\ud83d\uddd1\ufe0f');
+        del.addEventListener('click', function () {
+          state.drafts = state.drafts.filter(function (x) { return x.id !== d.id; });
+          save();
+          toast('Draft deleted');
+          incidentSheet();
+        });
+        row.appendChild(open);
+        row.appendChild(del);
+        box.appendChild(row);
+      });
+    }
+  }
+  showModal('Select incident type', box);
+}
+
+function pickPhoto(mime, multiple) {
+  var fi = document.createElement('input');
+  fi.type = 'file';
+  fi.accept = mime;
+  if (multiple) fi.multiple = true;
+  fi.onchange = function () {
+    var f = this.files && this.files[0];
+    if (!f) return;
+    if (f.size > 8 * 1024 * 1024) { toast('File too large (max 8 MB)', true); return; }
+    f.arrayBuffer().then(function (buf) {
+      var id = uid();
+      return idbPut(id, new Blob([buf], { type: f.type || 'image/jpeg' })).then(function () {
+        pendingReportPhoto = id;
+        toast(mime.indexOf('video') === 0 ? '\ud83c\udfac Video attached' : '\ud83d\udcf7 Photo attached');
+        incidentTab = 'types';
+        incidentSheet();
+      });
+    }).catch(function () { toast('Could not read file', true); });
+  };
+  fi.click();
+}
+
+function reportModal(prefCat, draftId) {
+  var u = currentUser();
+  var box = el('div');
+  var pick = prefCat || 'Other';
+  var chipRow = el('div', 'cat');
+  chipRow.classList.add('on');
+  chipRow.classList.add('single');
+  var ic = CAT_ICONS[pick] || ['k-blue', '\u26a0\ufe0f'];
+  chipRow.appendChild(el('span', 'cc-ico ' + ic[0], ic[1]));
+  chipRow.appendChild(el('span', 'cc-lbl', pick));
+  var chBtn = el('button', 'btn small ghost', 'Change type');
+  chBtn.addEventListener('click', function () { incidentSheet(); });
+  chipRow.appendChild(chBtn);
+  box.appendChild(chipRow);
   var ta = document.createElement('textarea');
-  ta.placeholder = 'Describe what you see — where, who, what happened…';
+  var draft = draftId ? state.drafts.filter(function (d) { return d.id === draftId; })[0] : null;
+  if (draft && draft.text) ta.value = draft.text;
+  ta.placeholder = 'Describe what you see \u2014 where, who, what happened\u2026';
   box.appendChild(ta);
-  var geo = lastFix ? '📍 will be attached (' + lastFix.lat.toFixed(4) + ', ' + lastFix.lng.toFixed(4) + ')' : '📍 location unavailable — estate centre used';
+  var geo = lastFix ? '\ud83d\udccd will be attached (' + lastFix.lat.toFixed(4) + ', ' + lastFix.lng.toFixed(4) + ')' : '\ud83d\udccd location unavailable \u2014 estate centre used';
   box.appendChild(el('p', 'form-hint', geo));
-  if (pendingReportPhoto) box.appendChild(el('p', 'form-hint ok', '📷 Photo attached — it will be verified by stewards'));
-  var go = el('button', 'btn primary', 'Post report');
+  if (pendingReportPhoto) box.appendChild(el('p', 'form-hint ok', '\ud83d\udcf7 Evidence attached \u2014 it will be verified by stewards'));
+  var go = el('button', 'btn primary', draftId ? 'Update & post report' : 'Post report');
   go.addEventListener('click', function () {
     var txt = ta.value.trim();
     if (txt.length < 5) { toast('Add a short description', true); return; }
@@ -2531,15 +2666,83 @@ function reportModal() {
       photoId: pendingReportPhoto || null
     });
     pendingReportPhoto = null;
+    if (draftId) state.drafts = state.drafts.filter(function (d) { return d.id !== draftId; });
     bumpStreak();
     save();
     $('modal').classList.add('hidden');
-    toast('📣 Report posted to the estate');
+    toast('\ud83d\udce3 Report posted to the estate');
     renderDash();
     if (currentTab === 'reports') renderReportsTab();
   });
   box.appendChild(go);
-  showModal('Report something', box);
+  var sd = el('button', 'btn ghost', '\ud83d\udcdd Save as draft');
+  sd.addEventListener('click', function () {
+    var txt = ta.value.trim();
+    if (txt.length < 3 && !pendingReportPhoto) { toast('Nothing to save yet', true); return; }
+    if (draftId) {
+      draft.text = txt || draft.text;
+      draft.cat = pick;
+      draft.ts = Date.now();
+    } else {
+      state.drafts.push({ id: uid(), cat: pick, text: txt, ts: Date.now() });
+    }
+    save();
+    $('modal').classList.add('hidden');
+    toast('\ud83d\udcdd Saved to drafts');
+  });
+  box.appendChild(sd);
+  showModal(draftId ? 'Continue draft' : 'New report', box);
+}
+
+function sevOf(r) {
+  var v = r.up.length - r.down.length;
+  var sc = 3 + v * 0.7;
+  if (sc < 0) sc = 0;
+  if (sc > 9.5) sc = 9.5;
+  sc = Math.round(sc * 10) / 10;
+  var lbl = sc < 4.5 ? 'Low' : (sc < 7 ? 'Moderate' : 'High');
+  return { val: sc, label: lbl, pill: lbl + ' \u00b7 ' + sc.toFixed(1) + '/10',
+    cls: sc < 4.5 ? 'ok' : (sc < 7 ? 'warn' : 'dang') };
+}
+
+function reportDetail(id) {
+  var u = currentUser();
+  var r = null;
+  state.reports.forEach(function (x) { if (x.id === id) r = x; });
+  if (!r) return;
+  var box = el('div');
+  var head = el('div', 'rd-head');
+  var ic = CAT_ICONS[r.cat] || ['k-blue', '\ud83d\udcc3'];
+  head.appendChild(el('div', 'hl-ico ' + ic[0], ic[1]));
+  var t = el('div', 'rd-tt');
+  t.appendChild(el('h4', null, r.cat + ': ' + r.text.slice(0, 60)));
+  t.appendChild(el('div', 'hl-addr', (r.dist || 'In estate') + ' \u00b7 ' + fmtAgo(r.ts)));
+  head.appendChild(t);
+  box.appendChild(head);
+  var sev = sevOf(r);
+  var pillRow = el('div', 'row between');
+  pillRow.appendChild(el('span', 'sev-pill ' + sev.cls, sev.pill));
+  if (r.up.length - r.down.length >= 2) pillRow.appendChild(el('span', 'chip ok', '\u2713 verified'));
+  box.appendChild(pillRow);
+  box.appendChild(el('p', 'rd-body', r.text));
+  box.appendChild(el('div', 'hl-addr', 'by ' + r.byName + ' \u00b7 ' + fmtDT(r.ts) + (lastFix ? ' \u00b7 near you' : '')));
+  if (r.photoId) {
+    var img = el('img', 'att');
+    img.style.maxWidth = '100%';
+    img.style.borderRadius = '12px';
+    idbGet(r.photoId).then(function (b) { if (b) img.src = URL.createObjectURL(b); }).catch(function () {});
+    box.appendChild(img);
+  }
+  var foot = el('div', 'actions-row');
+  var up = el('button', 'vote' + (r.up.indexOf(u.email) >= 0 ? ' on-up' : ''), '\ud83d\udc4d ' + r.up.length);
+  up.addEventListener('click', function () { voteReport(r.id, 'up'); reportDetail(id); });
+  var down = el('button', 'vote' + (r.down.indexOf(u.email) >= 0 ? ' on-down' : ''), '\ud83d\udc4e ' + r.down.length);
+  down.addEventListener('click', function () { voteReport(r.id, 'down'); reportDetail(id); });
+  foot.appendChild(up);
+  foot.appendChild(down);
+  box.appendChild(foot);
+  box.appendChild(el('p', 'muted small', 'Help verify what is happening around you. Verified reports raise the area safety index and can trigger estate advisories.'));
+  showModal('Report details', box);
 }
 
 /* ================= highlights + live from your map ================= */
@@ -2550,7 +2753,7 @@ function hlIcon(kind) {
     Traffic: ['k-blue', '🚦'], Vandalism: ['k-orange', '🧱'], 'Lost & found': ['k-teal', '📦'],
     Other: ['k-teal', '📍'], news: ['k-blue', '📰'], welcome: ['k-teal', '👋']
   };
-  var m = map[kind] || ['k-blue', '📣'];
+  var m = CAT_ICONS[kind] || map[kind] || ['k-blue', '📣'];
   return '<div class="hl-ico ' + m[0] + '">' + m[1] + '</div>';
 }
 function hlCard(iconKind, title, body, addr, ago, score, onClick) {
@@ -3341,31 +3544,47 @@ function ambassadorModal() {
 function walkWithMeModal() {
   var u = currentUser();
   var box = el('div');
-  box.appendChild(el('p', 'form-hint', 'Walking alone? Share your live location for the walk — people you choose can watch you move and get alerted if you stop sharing.'));
+
+  var hero = el('div', 'walk-hero');
+  hero.appendChild(el('div', 'walk-ico', '\ud83d\udeb6'));
+  hero.appendChild(el('h4', null, 'What is Walk With Me?'));
+  hero.appendChild(el('p', 'walk-sub', 'Share a live walk with people you trust. Pick a destination, choose who can watch, and they follow your route until you arrive.'));
+  box.appendChild(hero);
+
+  var mapMock = el('div', 'walk-map');
+  mapMock.appendChild(el('span', 'walk-home', '\ud83c\udfe0 Home'));
+  mapMock.appendChild(el('div', 'walk-route', ''));
+  mapMock.appendChild(el('div', 'walk-dot', ''));
+  mapMock.appendChild(el('div', 'walk-me', '\ud83d\udeb6'));
+  box.appendChild(mapMock);
+
+  box.appendChild(el('label', 'lbl', 'Where are you headed?'));
   var dest = document.createElement('input');
   dest.type = 'text';
-  dest.placeholder = 'Where are you headed? — e.g. "Bus stop, then back"';
+  dest.placeholder = 'Pick a destination or just start walking';
   box.appendChild(dest);
   box.appendChild(el('label', 'lbl', 'Who walks with you (virtually)?'));
-  var s = document.createElement('select');
+  var sel = document.createElement('select');
   var g0 = document.createElement('option');
-  g0.value = 'estate'; g0.textContent = '🏘 Community (estate)';
-  s.appendChild(g0);
+  g0.value = 'estate'; g0.textContent = '\ud83c\udffa Community (estate)';
+  sel.appendChild(g0);
   myGroups('circle').forEach(function (g) {
     var o = document.createElement('option');
-    o.value = 'c:' + g.id; o.textContent = '💞 ' + g.name;
-    s.appendChild(o);
+    o.value = 'c:' + g.id; o.textContent = '\ud83d\udc9e ' + g.name;
+    sel.appendChild(o);
   });
-  box.appendChild(s);
-  var go = el('button', 'btn primary', '🚶 Start my walk');
+  box.appendChild(sel);
+  box.appendChild(el('p', 'form-hint', 'Watchers see your position update live and get alerted if you stop sharing or go offline mid-walk.'));
+
+  var go = el('button', 'btn primary walk-cta', '\ud83d\udeb6 Start walk');
   go.addEventListener('click', function () {
-    var v = s.value;
+    var v = sel.value;
     var audience, label;
     if (v === 'estate') { audience = { type: 'estate' }; label = 'Community (estate)'; }
     else {
       var g = groupById(v.slice(2));
       if (!g) { toast('Pick who walks with you', true); return; }
-      audience = { type: 'circle', circleId: g.id }; label = 'Circle · ' + g.name;
+      audience = { type: 'circle', circleId: g.id }; label = 'Circle \u00b7 ' + g.name;
     }
     state.liveShares.push({
       id: uid(), by: u.email, byName: u.name, ts: Date.now(),
@@ -3375,10 +3594,11 @@ function walkWithMeModal() {
     });
     save();
     $('modal').classList.add('hidden');
-    toast('🚶 Walk started — ' + label + ' can see you for 2h');
+    toast('\ud83d\udeb6 Walk started \u2014 ' + label + ' can see you for 2h');
     if (currentTab === 'dash') renderDash();
   });
   box.appendChild(go);
+  box.appendChild(el('p', 'muted small walk-note', 'Pick a destination or just start walking \u2014 you can stop anytime.'));
   showModal('Walk with me', box);
 }
 
@@ -3403,6 +3623,7 @@ function captureIncident() {
 }
 
 var reportsFilter = 'all';
+var reportsView = 'nearby';
 function renderReportsTab() {
   var u = currentUser();
   var root = $('reportsRoot');
@@ -3412,46 +3633,88 @@ function renderReportsTab() {
   createCard.appendChild(el('h3', null, 'Report now'));
   createCard.appendChild(el('p', 'muted small', 'See wahala? Let people know.'));
   var big = el('button', 'report-big', '');
-  big.appendChild(el('span', null, '＋'));
+  big.appendChild(el('span', null, '\uff0b'));
   big.appendChild(document.createTextNode('Start a report'));
-  big.addEventListener('click', reportModal);
+  big.addEventListener('click', incidentSheet);
   createCard.appendChild(big);
   var sides = el('div', 'report-side');
   var cap = el('button', 'sidebtn', '');
-  cap.appendChild(el('span', null, '📷'));
+  cap.appendChild(el('span', null, '\ud83d\udcf7'));
   cap.appendChild(document.createTextNode('Capture incident'));
   cap.addEventListener('click', captureIncident);
+  var rev = el('button', 'sidebtn', '');
+  rev.appendChild(el('span', null, '\ud83d\udda5\ufe0f'));
+  rev.appendChild(document.createTextNode('Review nearby'));
+  rev.addEventListener('click', function () { reportsView = 'map'; renderReportsTab(); });
   sides.appendChild(cap);
+  sides.appendChild(rev);
   createCard.appendChild(sides);
   root.appendChild(createCard);
 
-  var list = el('div', 'card');
-  var head = el('div', 'row between');
-  head.appendChild(el('h3', null, 'Around you'));
-  var sel = document.createElement('select');
-  [['all', 'All reports'], ['verified', '✓ Verified'], ['mine', 'My reports']].forEach(function (f) {
-    var o = document.createElement('option');
-    o.value = f[0]; o.textContent = f[1];
-    if (reportsFilter === f[0]) o.selected = true;
-    sel.appendChild(o);
+  var seg = el('div', 'seg');
+  [['nearby', 'Nearby active'], ['map', 'Map filtered (' + state.reports.length + ')']].forEach(function (v) {
+    var b = el('button', 'segbtn' + (reportsView === v[0] ? ' active' : ''), v[1]);
+    b.addEventListener('click', function () { reportsView = v[0]; renderReportsTab(); });
+    seg.appendChild(b);
   });
-  sel.addEventListener('change', function () {
-    reportsFilter = sel.value;
-    renderReportsTab();
-  });
-  head.appendChild(sel);
-  list.appendChild(head);
+  var segCard = el('div', 'card');
+  segCard.appendChild(seg);
+  root.appendChild(segCard);
 
-  var items = state.reports.slice().sort(function (a, b) { return b.ts - a.ts; });
-  if (reportsFilter === 'verified') items = items.filter(function (r) { return r.up.length - r.down.length >= 2; });
-  if (reportsFilter === 'mine') items = items.filter(function (r) { return r.by === u.email; });
-  if (!items.length) {
-    list.appendChild(el('div', 'empty', reportsFilter === 'mine' ? 'You haven\u2019t posted any reports yet.' : 'No reports match. All quiet.'));
+  if (reportsView === 'nearby') {
+    var list = el('div', 'card');
+    var head = el('div', 'row between');
+    head.appendChild(el('h3', null, 'Around you'));
+    var sel = document.createElement('select');
+    [['all', 'All reports'], ['verified', '\u2713 Verified'], ['mine', 'My reports']].forEach(function (f) {
+      var o = document.createElement('option');
+      o.value = f[0]; o.textContent = f[1];
+      if (reportsFilter === f[0]) o.selected = true;
+      sel.appendChild(o);
+    });
+    sel.addEventListener('change', function () {
+      reportsFilter = sel.value;
+      renderReportsTab();
+    });
+    head.appendChild(sel);
+    list.appendChild(head);
+
+    var items = state.reports.slice().sort(function (a, b) { return b.ts - a.ts; });
+    if (reportsFilter === 'verified') items = items.filter(function (r) { return r.up.length - r.down.length >= 2; });
+    if (reportsFilter === 'mine') items = items.filter(function (r) { return r.by === u.email; });
+    if (!items.length) {
+      list.appendChild(el('div', 'empty', reportsFilter === 'mine' ? 'You haven\u2019t posted any reports yet.' : 'No reports match. All quiet.'));
+    }
+    items.forEach(function (r) {
+      list.appendChild(reportItem(r, u));
+    });
+    root.appendChild(list);
+  } else {
+    var mf = el('div', 'card');
+    mf.appendChild(el('h3', null, 'Map filtered'));
+    mf.appendChild(el('p', 'muted small', 'All reports matching your map filters'));
+    var mitems = state.reports.slice().sort(function (a, b) { return b.ts - a.ts; });
+    if (!mitems.length) mf.appendChild(el('div', 'empty', 'Nothing on the map yet.'));
+    mitems.forEach(function (r) {
+      var ic = CAT_ICONS[r.cat] || ['k-blue', '\ud83d\udcc3'];
+      var card = el('div', 'mf-card');
+      var head = el('div', 'rd-head');
+      head.appendChild(el('div', 'hl-ico ' + ic[0], ic[1]));
+      var t = el('div', 'rd-tt');
+      t.appendChild(el('h5', null, r.cat + ' \u2014 ' + r.text.slice(0, 56)));
+      t.appendChild(el('div', 'hl-addr', (r.dist || 'In estate') + ' \u00b7 ' + fmtAgo(r.ts)));
+      head.appendChild(t);
+      card.appendChild(head);
+      var foot = el('div', 'row between');
+      foot.appendChild(el('span', 'sev-pill ' + sevOf(r).cls, sevOf(r).pill));
+      var btn = el('button', 'btn small', 'View details');
+      btn.addEventListener('click', function () { reportDetail(r.id); });
+      foot.appendChild(btn);
+      card.appendChild(foot);
+      mf.appendChild(card);
+    });
+    root.appendChild(mf);
   }
-  items.forEach(function (r) {
-    list.appendChild(reportItem(r, u));
-  });
-  root.appendChild(list);
 }
 
 /* ================= estate safety index ================= */
@@ -3471,56 +3734,85 @@ function renderSafetyIndex() {
   card.appendChild(indexMeterHtml(d));
   box.appendChild(card);
 }
+function indexBucket(buckets, ts) {
+  var h = Math.floor((Date.now() - ts) / 3600000);
+  if (h >= 0 && h < 24) buckets[23 - h] += 1;
+}
 function computeIndexData(scope) {
-  var dayAgo = Date.now() - 86400000;
+  var now = Date.now();
+  var dayAgo = now - 86400000;
   var buckets = [];
   for (var i = 0; i < 24; i++) buckets.push(0);
   var score = 0;
-  function bucketOf(ts) {
-    var h = Math.floor((Date.now() - ts) / 3600000);
-    return (h >= 0 && h < 24) ? 23 - h : -1;
+  var prevScore = 0;
+  var movers = {};
+  function addMover(key, label, icon, w) {
+    if (!movers[key]) movers[key] = { key: key, label: label, icon: icon, count: 0, score: 0 };
+    movers[key].count += 1;
+    movers[key].score += w;
   }
   if (scope === 'area') {
     state.reports.forEach(function (r) {
-      if (r.ts < dayAgo) return;
       var w = 1 + Math.max(0, r.up.length - r.down.length);
-      score += w;
-      var b = bucketOf(r.ts);
-      if (b >= 0) buckets[b] += w;
+      if (r.ts >= dayAgo) {
+        score += w;
+        addMover(r.cat, r.cat, (CAT_ICONS[r.cat] || ['k-blue', '\ud83d\udcc3'])[1], w);
+        indexBucket(buckets, r.ts);
+      } else if (r.ts >= dayAgo - 86400000) {
+        prevScore += w;
+      }
     });
     state.areaAlerts.forEach(function (a) {
-      if (a.ts < dayAgo) return;
       var w = a.sev === 'critical' ? 3 : 1;
-      score += w;
-      var b = bucketOf(a.ts);
-      if (b >= 0) buckets[b] += w;
+      if (a.ts >= dayAgo) {
+        score += w;
+        addMover('Advisories', 'Estate advisories', '\ud83d\udea8', w);
+        indexBucket(buckets, a.ts);
+      } else if (a.ts >= dayAgo - 86400000) {
+        prevScore += w;
+      }
     });
   } else if (scope === 'routes') {
     state.alarms.forEach(function (a) {
-      if (a.ts < dayAgo) return;
-      score += a.ack ? 1 : 3;
-      var b = bucketOf(a.ts);
-      if (b >= 0) buckets[b] += 2;
+      var w = a.ack ? 1 : 3;
+      if (a.ts >= dayAgo) {
+        score += w;
+        addMover(a.ack ? 'Acked alarms' : 'Open alarms', a.ack ? 'Acknowledged alarms' : 'Open alarms', '\ud83d\udea8', w);
+        indexBucket(buckets, a.ts);
+      } else if (a.ts >= dayAgo - 86400000) {
+        prevScore += w;
+      }
     });
     state.scans.forEach(function (sc) {
-      if (sc.ts < dayAgo) return;
-      var b = bucketOf(sc.ts);
-      if (b >= 0) buckets[b] += 0.2;
+      if (sc.ts >= dayAgo) {
+        indexBucket(buckets, sc.ts);
+        score += 0.2;
+      } else if (sc.ts >= dayAgo - 86400000) {
+        prevScore += 0.2;
+      }
     });
   } else {
     state.mapNews.forEach(function (n) {
-      if (n.ts < dayAgo) return;
-      score += 1;
-      var b = bucketOf(n.ts);
-      if (b >= 0) buckets[b] += 1;
+      if (n.ts >= dayAgo) {
+        score += 1;
+        addMover(n.src, n.src, '\ud83d\udcf0', 1);
+        indexBucket(buckets, n.ts);
+      } else if (n.ts >= dayAgo - 86400000) {
+        prevScore += 1;
+      }
     });
   }
   var val = Math.min(10, Math.round(score * 10) / 10);
+  var prevVal = Math.min(10, prevScore);
+  var trendPct = prevVal > 0 ? Math.round((val - prevVal) / prevVal * 100) : 0;
   var label, lbl2;
   if (val <= 2) { label = 'LOW SIGNAL'; lbl2 = 'Calm — not enough activity nearby'; }
   else if (val <= 5) { label = 'ELEVATED'; lbl2 = 'Some incidents reported — stay aware'; }
   else { label = 'CRITICAL'; lbl2 = 'Multiple incidents — avoid the area'; }
-  return { val: val, label: label, lbl2: lbl2, buckets: buckets };
+  var moverList = [];
+  for (var k in movers) moverList.push(movers[k]);
+  moverList.sort(function (a, b) { return b.score - a.score; });
+  return { val: val, label: label, lbl2: lbl2, buckets: buckets, trendPct: trendPct, movers: moverList };
 }
 function indexMeterHtml(d) {
   var wrap = el('div', null);
@@ -3528,6 +3820,9 @@ function indexMeterHtml(d) {
   sc.appendChild(el('div', 'num', String(Math.round(d.val))));
   var t = el('div', null);
   t.appendChild(el('div', 'lbl1', d.label));
+  var up = d.trendPct > 0;
+  t.appendChild(el('div', 'idx-trend ' + (up ? 'dang' : 'ok'),
+    (up ? '\u2191 ' + d.trendPct + '%' : '\u2193 ' + Math.abs(d.trendPct) + '%') + ' vs 24h \u00b7 up is worse'));
   t.appendChild(el('div', 'lbl2', d.lbl2));
   sc.appendChild(t);
   wrap.appendChild(sc);
@@ -3540,6 +3835,10 @@ function indexMeterHtml(d) {
   ml.appendChild(el('span', null, 'Calm'));
   ml.appendChild(el('span', null, 'Crit'));
   wrap.appendChild(ml);
+  return wrap;
+}
+function indexTrendHtml(d) {
+  var wrap = el('div', null);
   var bars = el('div', 'trend-bars');
   var max = 1;
   d.buckets.forEach(function (b) { max = Math.max(max, b); });
@@ -3549,7 +3848,36 @@ function indexMeterHtml(d) {
     bars.appendChild(bar);
   });
   wrap.appendChild(bars);
-  wrap.appendChild(el('div', 'trend-note', '24H TREND — up means more incidents. Silence is not safety.'));
+  wrap.appendChild(el('div', 'trend-note', 'Up means more wahala. Silence is not safety.'));
+  return wrap;
+}
+function indexMoversHtml(d) {
+  var wrap = el('div', null);
+  if (!d.movers.length) {
+    wrap.appendChild(el('div', 'empty', 'Nothing is moving the index right now.'));
+    return wrap;
+  }
+  var maxSc = 1;
+  d.movers.forEach(function (m) { maxSc = Math.max(maxSc, m.score); });
+  d.movers.slice(0, 6).forEach(function (m) {
+    var row = el('div', 'mover');
+    var top = el('div', 'mover-top');
+    var left = el('div', 'mover-left');
+    left.appendChild(el('div', 'hl-ico k-dark', m.icon));
+    var tt = el('div', 'mover-tt');
+    tt.appendChild(el('div', 'mover-name', m.label));
+    tt.appendChild(el('div', 'mover-count', m.count + ' report' + (m.count === 1 ? '' : 's')));
+    left.appendChild(tt);
+    top.appendChild(left);
+    top.appendChild(el('span', 'mover-delta', '+' + Math.round(m.score)));
+    row.appendChild(top);
+    var bar = el('div', 'mover-bar');
+    var fill = el('div', 'mover-fill');
+    fill.style.width = Math.max(8, Math.round(m.score / maxSc * 100)) + '%';
+    bar.appendChild(fill);
+    row.appendChild(bar);
+    wrap.appendChild(row);
+  });
   return wrap;
 }
 function showSafetyIndex() {
@@ -3565,16 +3893,55 @@ function showSafetyIndex() {
       var old = box.querySelector('.idx-body');
       if (old) old.remove();
       var body = el('div', 'idx-body');
-      body.appendChild(indexMeterHtml(computeIndexData(idxScope)));
+      body.appendChild(indexBodyHtml());
       box.appendChild(body);
     });
     tabs.appendChild(b);
   });
   box.appendChild(tabs);
   var body = el('div', 'idx-body');
-  body.appendChild(indexMeterHtml(computeIndexData(idxScope)));
+  body.appendChild(indexBodyHtml());
   box.appendChild(body);
   showModal('Safety index', box);
+}
+function indexBodyHtml() {
+  var d = computeIndexData(idxScope);
+  var frag = el('div', null);
+  if (idxScope === 'city') {
+    var chipRow = el('div', 'row');
+    chipRow.appendChild(el('span', 'loc-chip', '\u2713 Lagos'));
+    frag.appendChild(chipRow);
+  }
+  var scoreCard = el('div', 'card');
+  scoreCard.appendChild(indexMeterHtml(d));
+  frag.appendChild(scoreCard);
+  var moversCard = el('div', 'card');
+  moversCard.appendChild(el('h4', 'idx-h', "WHAT'S MOVING THE INDEX"));
+  moversCard.appendChild(indexMoversHtml(d));
+  frag.appendChild(moversCard);
+  var trendCard = el('div', 'card');
+  trendCard.appendChild(el('h4', 'idx-h', '24H TREND'));
+  trendCard.appendChild(indexTrendHtml(d));
+  frag.appendChild(trendCard);
+  var toolsCard = el('div', 'card');
+  toolsCard.appendChild(el('h4', 'idx-h', 'INDEX TOOLS'));
+  toolsCard.appendChild(el('p', 'muted small', 'Early access active on this account'));
+  [['\ud83d\udd50\ufe0f', 'Index history', function () { toast('Index history opens with the open beta'); }],
+   ['\ud83d\udd14', 'Band alerts', function () { toast('Band alerts open with the open beta'); }],
+   ['\ud83d\udd16', 'Watchlist', function () { toast('Watchlist opens with the open beta'); }]
+  ].forEach(function (t) {
+    var row = el('button', 'tool-row');
+    row.appendChild(el('span', 'tr-ico', t[0]));
+    var tt = el('div', 'tr-tt');
+    tt.appendChild(el('div', 'tr-name', t[1]));
+    tt.appendChild(el('div', 'tr-sub', 'Early access enabled. Open beta surface'));
+    row.appendChild(tt);
+    row.appendChild(el('span', 'beta-badge', 'BETA'));
+    row.addEventListener('click', t[2]);
+    toolsCard.appendChild(row);
+  });
+  frag.appendChild(toolsCard);
+  return frag;
 }
 
 /* ================= boot ================= */
