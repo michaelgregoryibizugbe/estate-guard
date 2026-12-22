@@ -1876,6 +1876,17 @@ function toFs(v) {
   }
   return { stringValue: String(v) };
 }
+function toFsFields(o) {
+  var f = {};
+  Object.keys(o).forEach(function (k) { f[k] = toFs(o[k]); });
+  return f;
+}
+function fromFsFields(f) {
+  var o = {};
+  if (!f) return o;
+  Object.keys(f).forEach(function (k) { o[k] = fromFs(f[k]); });
+  return o;
+}
 function fromFs(f) {
   if (!f) return null;
   if (f.nullValue !== undefined) return null;
@@ -1995,14 +2006,14 @@ function cloudPushAll() {
         clean[k] = doc[k];
       });
       clean.estateId = ESTATE_ID;
-      writes.push({ update: { name: docPath(cfg, coll, doc.id), fields: toFs(clean) } });
+      writes.push({ update: { name: docPath(cfg, coll, doc.id), fields: toFsFields(clean) } });
     });
   });
   Object.keys(state.sosContacts || {}).forEach(function (em) {
     writes.push({
       update: {
         name: docPath(cfg, 'sosContacts', em.replace(/@/g, '_at_')),
-        fields: toFs({ estateId: ESTATE_ID, email: em, contacts: state.sosContacts[em] })
+        fields: toFsFields({ estateId: ESTATE_ID, email: em, contacts: state.sosContacts[em] })
       }
     });
   });
@@ -2038,7 +2049,7 @@ function cloudPullAll() {
         (j.documents || []).forEach(function (d) {
           var parts = d.name.split('/');
           var id = decodeURIComponent(parts[parts.length - 1]);
-          var doc = fromFs(d.fields) || {};
+          var doc = fromFsFields(d.fields);
           doc.id = id;
           if (coll === 'sosContacts') {
             if (doc.email && Array.isArray(doc.contacts)) {
@@ -2111,7 +2122,11 @@ function renderCloudCard() {
         return;
       }
       cloudSignUp(em.value.trim(), pw.value)
-        .then(function () { renderCloudCard(); toast('Cloud account created'); })
+        .then(function () {
+          renderCloudCard();
+          toast('Cloud account created - syncing estate data');
+          return cloudSyncNow();
+        })
         .catch(function (e) { toast(e.message, true); });
     });
     inb.addEventListener('click', function () {

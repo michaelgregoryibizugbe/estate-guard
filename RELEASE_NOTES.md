@@ -1,3 +1,16 @@
+# Harmony Haven Estate — EstateGuard v2.6-demo (versionCode 17, data schema v10)
+
+Investor demo build. Installs as an upgrade without losing data.
+
+## What's new
+- **Cloud sync genuinely works now** — running the app's own cloud code against the live
+  database exposed a Firestore field-encoding bug: pushes wrapped every document in a
+  `mapValue` envelope the API rejects, and pulls would have decoded nothing (and could
+  have blanked local copies). Both fixed, then proven end-to-end: test documents were
+  pushed with the app's exact code path, read back from Firestore with fields intact,
+  and cleaned up. Creating a cloud account now auto-syncs the estate immediately, so a
+  successful account always means data in the cloud.
+
 # Harmony Haven Estate — EstateGuard v2.5-demo (versionCode 16, data schema v10)
 
 Investor demo build. Installs as an upgrade without losing data.
