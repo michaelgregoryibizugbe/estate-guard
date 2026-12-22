@@ -1,0 +1,35 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    /* Estate data lives under estates/{estateId}/{collection}/{doc}.
+       Baseline: any signed-in estate member may read and write.
+       These rules close the open-anonymous hole and give you a starting
+       point for per-role enforcement once role claims exist. */
+
+    match /estates/{estateId}/{collection}/{docId} {
+      allow read: if signedIn();
+      allow create, update: if signedIn()
+        && request.resource.data.estateId == estateId;
+      allow delete: if signedIn();
+    }
+
+    /* Root-admin / duty / guard-code meta docs: read by members,
+       written only via the sync flow (signed in). Tighten with custom
+       claims when you add an admin backend. */
+    match /estates/{estateId}/meta/{docId} {
+      allow read: if signedIn();
+      allow write: if signedIn();
+    }
+
+    /* Everything else: deny by default (this line is implicit,
+       spelled out for clarity) */
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

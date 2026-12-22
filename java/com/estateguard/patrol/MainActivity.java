@@ -46,13 +46,15 @@ public class MainActivity extends Activity {
 
         webView = new WebView(this);
         setContentView(webView);
+        getWindow().setFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE,
+                android.view.WindowManager.LayoutParams.FLAG_SECURE);
 
         WebSettings s = webView.getSettings();
         s.setJavaScriptEnabled(true);
         s.setDomStorageEnabled(true);
         s.setDatabaseEnabled(true);
-        s.setAllowFileAccess(true);
-        s.setAllowContentAccess(true);
+        s.setAllowFileAccess(false);
+        s.setAllowContentAccess(false);
         s.setMediaPlaybackRequiresUserGesture(false);
         s.setGeolocationEnabled(true);
         s.setCacheMode(WebSettings.LOAD_DEFAULT);
@@ -92,7 +94,18 @@ public class MainActivity extends Activity {
                 runOnUiThread(new Runnable() {
                     @Override
                     public void run() {
-                        request.grant(request.getResources());
+                        java.util.List<String> allowed = new java.util.ArrayList<>();
+                        for (String r : request.getResources()) {
+                            if (PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(r)
+                                    || PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(r)) {
+                                allowed.add(r);
+                            }
+                        }
+                        if (!allowed.isEmpty()) {
+                            request.grant(allowed.toArray(new String[0]));
+                        } else {
+                            request.deny();
+                        }
                     }
                 });
             }

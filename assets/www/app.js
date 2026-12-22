@@ -10,7 +10,11 @@ function el(tag, cls, text) {
   if (text !== undefined && text !== null) e.textContent = text;
   return e;
 }
-function esc(s) { return String(s == null ? '' : s); }
+function esc(s) {
+  return String(s == null ? '' : s)
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
 function uid() {
   return 'id-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8);
 }
@@ -145,9 +149,12 @@ function seedState() {
     registeredBio: [],
     rootAdmins: [],
     tombstones: [],
+    guardCode: null,
+    auditLog: [],
     streak: { count: 0, lastDay: null },
     ambassador: false,
     rtAlerts: {},
+    disclosureSeen: false,
     rules: [],
     notices: [],
     demoSeeded: false
@@ -170,7 +177,7 @@ function seedState() {
  *   v10 = map news geolocated around the estate + Lekki copy (current)
  * Old states are backed up under <STATE_KEY>.backup.<version> first.
  */
-var SCHEMA_VERSION = 12;
+var SCHEMA_VERSION = 13;
 
 var DEFAULT_PREFS = {
   tapMapReport: true,
@@ -195,10 +202,23 @@ function ensureCoreArrays(s) {
   if (!s.dutyStatus || typeof s.dutyStatus !== 'object') s.dutyStatus = {};
   if (!Array.isArray(s.rootAdmins)) s.rootAdmins = [];
   if (!Array.isArray(s.tombstones)) s.tombstones = [];
+  if (!Array.isArray(s.auditLog)) s.auditLog = [];
+  if (s.guardCode === undefined) s.guardCode = null;
+  if (Array.isArray(s.liveShares)) {
+    var now0 = Date.now();
+    s.liveShares = s.liveShares.filter(function (ls) { return !ls.until || ls.until > now0; });
+    s.liveShares.forEach(function (ls) { if (Array.isArray(ls.path) && ls.path.length > 120) ls.path = ls.path.slice(-120); });
+  }
+  if (s.alertsSeen && typeof s.alertsSeen === 'object') {
+    Object.keys(s.alertsSeen).forEach(function (k) {
+      if (Array.isArray(s.alertsSeen[k]) && s.alertsSeen[k].length > 300) s.alertsSeen[k] = s.alertsSeen[k].slice(-300);
+    });
+  }
   (s.users || []).forEach(function (u) { if (!Array.isArray(u.tags)) u.tags = []; });
   if (!s.alertsSeen || typeof s.alertsSeen !== 'object') s.alertsSeen = {};
   if (!Array.isArray(s.checkpoints)) s.checkpoints = [];
   if (typeof s.demoSeeded !== 'boolean') s.demoSeeded = false;
+  if (typeof s.disclosureSeen !== 'boolean') s.disclosureSeen = false;
   if (!s.streak || typeof s.streak !== 'object') s.streak = { count: 0, lastDay: null };
   if (s.streak.count === undefined) s.streak.count = 0;
   if (s.streak.lastDay === undefined) s.streak.lastDay = null;
@@ -239,6 +259,11 @@ var MIGRATIONS = {
         desc: 'Everyone in the estate — all residents, guards and management.', members: [], createdBy: null });
     }
     if (!Array.isArray(s.tombstones)) s.tombstones = [];
+    return s;
+  },
+  12: function (s) { /* v12 -> v13: audit trail + guard join code */
+    if (!Array.isArray(s.auditLog)) s.auditLog = [];
+    if (s.guardCode === undefined) s.guardCode = null;
     return s;
   },
   10: function (s) { /* v10 -> v11: rbac - root admins, member tags */
@@ -378,6 +403,10 @@ function loadState() {
       try {
         localStorage.setItem(STATE_KEY + '.backup.' + (parsed.version || 1), raw);
       } catch (e2) {}
+      if (typeof parsed.version === 'number' && parsed.version > SCHEMA_VERSION) {
+        parsed = null;
+        setTimeout(function () { toast('Data from a newer app version found — install the latest APK', true); }, 1500);
+      }
     } catch (e) { parsed = null; }
   }
   state = parsed ? runMigrations(parsed) : null;
@@ -408,7 +437,7 @@ function shiftOf(ts) {
 }
 
 /* ================= rbac (root admin, roles, tags) ================= */
-var ROLE_RANK = { resident: 0, guard: 1, security_coordinator: 2, admin: 3, root_admin: 4 };
+var ROLE_RANK = { resident: 0, guard: 1, security_coordinator: 2, admin: 3 };
 var ROLE_LABEL = { resident: 'Resident', guard: 'Guard', security_coordinator: 'Security coordinator',
   admin: 'Admin', root_admin: 'Root admin' };
 var TAG_DEFS = { chairman: 'Estate chairman', treasurer: 'Estate treasurer',
@@ -420,13 +449,14 @@ function roleRank(u) {
   if ((state.rootAdmins || []).indexOf(u.email) >= 0) return 4;
   return ROLE_RANK[u.role] !== undefined ? ROLE_RANK[u.role] : 0;
 }
+/* note: root_admin rank is only ever granted through the rootAdmins list,
+   never through a raw role string on a user record */
 function isRootAdmin(u) { return roleRank(u) === 4; }
 function hasRole(u, min) { return roleRank(u) >= (ROLE_RANK[min] !== undefined ? ROLE_RANK[min] : 0); }
 function roleLabel(u) {
   if (isRootAdmin(u)) return 'Root admin';
   return ROLE_LABEL[u.role] || 'Resident';
 }
-function effRole(u) { return isRootAdmin(u) ? 'admin' : (ROLE_RANK[u.role] >= 2 ? u.role : u.role); }
 function userTags(u) { return (u && Array.isArray(u.tags)) ? u.tags : []; }
 function tagChips(u) {
   return userTags(u).map(function (t) {
@@ -495,6 +525,11 @@ function showAuthView(name) {
   });
   $('authScreen').classList.remove('hidden');
   $(name).classList.remove('hidden');
+  if (name !== 'authViewOtp' && otpTimer) {
+    clearInterval(otpTimer);
+    otpTimer = null;
+    pendingOtp = null;
+  }
 }
 
 $('linkRegister').addEventListener('click', function (e) { e.preventDefault(); showAuthView('authViewRegister'); });
@@ -504,6 +539,7 @@ $('linkLogin3').addEventListener('click', function (e) { e.preventDefault(); sho
 $('linkResend').addEventListener('click', function (e) {
   e.preventDefault();
   if (pendingOtp) startOtp(pendingOtp.email);
+  else showAuthView('authViewLogin');
 });
 $('btnGoogle').addEventListener('click', function () {
   toast('Google sign-in lands with the Capacitor build - use email + 2FA here', true);
@@ -526,14 +562,15 @@ seg.addEventListener('click', function (e) {
   for (var i = 0; i < btns.length; i++) btns[i].classList.remove('active');
   b.classList.add('active');
   regRole = b.getAttribute('data-role');
+  var gw = $('regGuardCodeWrap');
+  if (gw) gw.classList.toggle('hidden', regRole !== 'guard');
 });
 
 $('btnLogin').addEventListener('click', function () {
   var email = $('loginEmail').value.trim();
   if (!email || email.indexOf('@') < 1) { toast('Enter a valid email', true); return; }
   var u = findUser(email);
-  if (!u) { toast('No account found. Register first.', true); return; }
-  if (u.active === false) { toast('Account disabled — contact admin', true); return; }
+  if (!u || u.active === false) { toast('Sign-in failed — check the email or register first', true); return; }
   startOtp(u.email);
 });
 
@@ -543,6 +580,11 @@ $('btnRegister').addEventListener('click', function () {
   if (name.length < 2) { toast('Enter your full name', true); return; }
   if (!email || email.indexOf('@') < 1) { toast('Enter a valid email', true); return; }
   if (findUser(email)) { toast('An account with this email exists', true); return; }
+  if (regRole === 'guard') {
+    var gc = $('regGuardCode') ? $('regGuardCode').value.trim().toUpperCase() : '';
+    if (!state.guardCode || !gc) { toast('Guard registration needs the estate join code — ask the estate owner', true); return; }
+    if (gc !== state.guardCode) { toast('Wrong guard join code', true); return; }
+  }
   pendingNew = { id: uid(), name: name, email: email, role: regRole, bioEnabled: false, active: true };
   startOtp(email);
 });
@@ -550,11 +592,24 @@ $('btnRegister').addEventListener('click', function () {
 $('btnOtpVerify').addEventListener('click', function () {
   var code = $('otpInput').value.trim();
   if (!pendingOtp) { showAuthView('authViewLogin'); return; }
+  if (pendingOtp.lockUntil && Date.now() < pendingOtp.lockUntil) {
+    toast('Too many wrong attempts — wait ' + Math.ceil((pendingOtp.lockUntil - Date.now()) / 1000) + 's', true);
+    return;
+  }
   if (Date.now() - pendingOtp.ts > OTP_TTL) {
     toast('Code expired - request a new one', true);
     return;
   }
-  if (code !== pendingOtp.code) { toast('Wrong code — check the demo code shown', true); return; }
+  if (code !== pendingOtp.code) {
+    pendingOtp.attempts = (pendingOtp.attempts || 0) + 1;
+    if (pendingOtp.attempts >= OTP_MAX_ATTEMPTS) {
+      pendingOtp.lockUntil = Date.now() + OTP_LOCK_MS;
+      toast('Too many wrong attempts — request a new code in 60s', true);
+    } else {
+      toast('Wrong code — ' + (OTP_MAX_ATTEMPTS - pendingOtp.attempts) + ' attempts left', true);
+    }
+    return;
+  }
   var u;
   if (pendingNew) {
     state.users.push(pendingNew);
@@ -618,11 +673,13 @@ function runBioPad(done) {
 }
 
 var OTP_TTL = 60000;
+var OTP_MAX_ATTEMPTS = 5;
+var OTP_LOCK_MS = 60000;
 var otpTimer = null;
 function startOtp(email) {
   var code = '';
   for (var i = 0; i < 6; i++) code += Math.floor(Math.random() * 10);
-  pendingOtp = { email: email, code: code, ts: Date.now() };
+  pendingOtp = { email: email, code: code, ts: Date.now(), attempts: 0, lockUntil: 0 };
   $('otpTarget').textContent = email;
   $('otpDemoCode').textContent = code;
   $('otpDemoCode').classList.remove('otp-expired');
@@ -651,6 +708,20 @@ function startOtp(email) {
 /* ================= app shell ================= */
 var currentTab = 'dash';
 
+var SESSION_IDLE_MS = 15 * 60000;
+var lastActivity = Date.now();
+function touchActivity() { lastActivity = Date.now(); }
+['click', 'touchstart', 'keydown'].forEach(function (ev) {
+  document.addEventListener(ev, touchActivity, { passive: true });
+});
+setInterval(function () {
+  if (state && state.session && Date.now() - lastActivity > SESSION_IDLE_MS) {
+    state.session = null;
+    save();
+    location.reload();
+  }
+}, 60000);
+
 function enterApp() {
   $('authScreen').classList.add('hidden');
   $('appScreen').classList.remove('hidden');
@@ -668,7 +739,94 @@ function enterApp() {
   setInterval(radarTick, 1000);
   setInterval(checkinTick, 10000);
   initGuardSim();
+  if (!state.disclosureSeen) {
+    setTimeout(showDataDisclosure, 800);
+  }
   setTimeout(rtAlertsModal, 1200);
+  scheduleAutoSync();
+}
+
+function showDataDisclosure() {
+  var box = el('div');
+  box.appendChild(el('p', null, 'This app records your location during patrols, reports and check-ins, photos and media you attach, and the messages you send. Data is stored on this device and synced to the estate cloud.'));
+  box.appendChild(el('p', null, 'Who can see it: the estate admins and security coordinators can see patrol logs and reports. Live location is shared only with the audience you choose, and SOS alerts share your location with the whole estate.'));
+  box.appendChild(el('p', null, 'You can export or delete your own data anytime in Profile > My data.'));
+  var b = el('button', 'btn primary', 'I understand');
+  b.addEventListener('click', function () {
+    state.disclosureSeen = true;
+    save();
+    $('modal').classList.add('hidden');
+  });
+  box.appendChild(b);
+  showModal('How your data is used', box);
+}
+
+function myDataModal() {
+  var u = currentUser();
+  var box = el('div');
+  box.appendChild(el('p', 'muted small', 'Everything recorded about you in this estate.'));
+  var cnt = el('p', null, (state.scans || []).filter(function (x) { return x.by === u.email; }).length + ' patrol scans · ' +
+    (state.reports || []).filter(function (x) { return x.by === u.email; }).length + ' reports · ' +
+    (state.messages || []).filter(function (x) { return x.author === u.email; }).length + ' chat messages');
+  box.appendChild(cnt);
+  var ex = el('button', 'btn ghost', 'Export my data (JSON)');
+  ex.addEventListener('click', function () {
+    var mine = {
+      user: { name: u.name, email: u.email, role: u.role, tags: u.tags || [] },
+      scans: (state.scans || []).filter(function (x) { return x.by === u.email; }),
+      reports: (state.reports || []).filter(function (x) { return x.by === u.email; }),
+      messages: (state.messages || []).filter(function (x) { return x.author === u.email; }),
+      checkins: (state.checkins || []).filter(function (x) { return x.forEmail === u.email || x.byEmail === u.email; })
+    };
+    var ta = document.createElement('textarea');
+    ta.value = JSON.stringify(mine, null, 2);
+    ta.style.width = '100%';
+    ta.style.height = '160px';
+    ta.style.fontSize = '11px';
+    box.appendChild(ta);
+    ta.focus();
+    ta.select();
+    try { document.execCommand('copy'); toast('Your data copied to clipboard'); } catch (e) {}
+    ex.disabled = true;
+  });
+  box.appendChild(ex);
+  if (!isRootAdmin(u)) {
+    box.appendChild(el('p', 'muted small', 'Deleting your account removes you from the estate, its groups and your patrol history. Admins are removed by another admin.'));
+    var d = el('button', 'btn danger', 'Delete my account');
+    d.addEventListener('click', function () {
+      askConfirm('Delete my account', 'This removes your account, group memberships and patrol history from the estate. This cannot be undone.', function () {
+        tombstone('users', u.id);
+        (state.groups || []).forEach(function (g) {
+          g.members = g.members.filter(function (m) { return m !== u.email; });
+        });
+        state.scans = (state.scans || []).filter(function (x) { return x.by !== u.email; });
+        delete state.dutyStatus[u.email];
+        delete state.sosContacts[u.email];
+        logAudit('user_self_delete', u.email);
+        state.session = null;
+        save();
+        location.reload();
+      });
+    });
+    box.appendChild(d);
+  }
+  showModal('My data', box);
+}
+
+var autoSyncTimer = null;
+function scheduleAutoSync() {
+  if (autoSyncTimer) return;
+  if (cloudCfg() && cloudAuth()) {
+    setTimeout(function () { cloudSyncNow().catch(function () {}); }, 4000);
+  }
+  autoSyncTimer = setInterval(function () {
+    if (cloudCfg() && cloudAuth() && !cloudSyncing && navigator.onLine !== false) {
+      cloudSyncNow().catch(function () {});
+    }
+  }, 5 * 60000);
+  window.addEventListener('online', function () {
+    if (cloudCfg() && cloudAuth() && !cloudSyncing) cloudSyncNow().catch(function () {});
+  });
 }
 
 function refreshDutyChip() {
@@ -1561,6 +1719,55 @@ function genCode() {
   return s;
 }
 
+function ensureGuardCode() {
+  if (!state.guardCode) {
+    state.guardCode = genCode();
+    save();
+  }
+  return state.guardCode;
+}
+function logAudit(action, detail) {
+  var u = currentUser();
+  state.auditLog = state.auditLog || [];
+  state.auditLog.push({ id: uid(), ts: Date.now(), by: u ? u.email : 'system',
+    byName: u ? u.name : 'System', action: action, detail: detail || '' });
+  if (state.auditLog.length > 500) state.auditLog = state.auditLog.slice(-500);
+}
+function askConfirm(title, msg, onYes) {
+  var box = el('div');
+  box.appendChild(el('p', null, msg));
+  var row = el('div', 'row');
+  var no = el('button', 'btn ghost2', 'Cancel');
+  no.addEventListener('click', function () { $('modal').classList.add('hidden'); });
+  var yes = el('button', 'btn danger', 'Confirm');
+  yes.addEventListener('click', function () {
+    $('modal').classList.add('hidden');
+    onYes();
+  });
+  row.appendChild(no); row.appendChild(yes);
+  box.appendChild(row);
+  showModal(title, box);
+}
+function askText(title, label, value, onOk) {
+  var box = el('div');
+  box.appendChild(el('p', 'muted small', label));
+  var inp = document.createElement('input');
+  inp.type = 'text';
+  inp.value = value || '';
+  box.appendChild(inp);
+  var row = el('div', 'row');
+  var no = el('button', 'btn ghost2', 'Cancel');
+  no.addEventListener('click', function () { $('modal').classList.add('hidden'); });
+  var ok = el('button', 'btn primary', 'Save');
+  ok.addEventListener('click', function () {
+    $('modal').classList.add('hidden');
+    onOk(inp.value.trim());
+  });
+  row.appendChild(no); row.appendChild(ok);
+  box.appendChild(row);
+  showModal(title, box);
+}
+
 function renderNetwork() {
   var root = $('netRoot');
   root.innerHTML = '';
@@ -1980,7 +2187,7 @@ function renderCircleMap(g) {
 /* ================= cloud store (Phase 0 - Firebase REST, zero native deps) ================= */
 var CLOUD_KEY = 'eg_cloud_auth_v1';
 var ESTATE_ID = 'harmony-haven';
-var SYNC_COLLS = ['users', 'scans', 'reports', 'messages', 'notices', 'rules', 'checkpoints', 'checkins', 'alarms', 'groups', 'areaAlerts', 'liveShares', 'checkinBlocks', 'dutyLog', 'tombstones'];
+var SYNC_COLLS = ['users', 'scans', 'reports', 'messages', 'notices', 'rules', 'checkpoints', 'checkins', 'alarms', 'groups', 'areaAlerts', 'liveShares', 'checkinBlocks', 'dutyLog', 'tombstones', 'auditLog'];
 var cloudSyncing = false;
 
 function cloudCfg() { return (typeof window !== 'undefined' && window.EG_FIREBASE_CONFIG) || null; }
@@ -2117,10 +2324,16 @@ function freshEstate() {
   s.session = me || null;
   if (admin) s.groups[0].members = [admin.email];
   state = s;
+  ensureGuardCode();
+  logAudit('fresh_estate', 'estate wiped and restarted');
   save();
 }
+var WEAK_PASSWORDS = ['password1', 'password123', '12345678a', 'qwerty123', 'abc12345', 'password12', 'estate123', 'harmony123', 'iloveyou1', 'letmein123'];
 function cloudValidPassword(p) {
-  return typeof p === 'string' && p.length >= 8 && /[a-zA-Z]/.test(p) && /[0-9]/.test(p);
+  if (typeof p !== 'string' || p.length < 8 || p.length > 72) return false;
+  if (!/[a-zA-Z]/.test(p) || !/[0-9]/.test(p)) return false;
+  if (WEAK_PASSWORDS.indexOf(p.toLowerCase()) >= 0) return false;
+  return true;
 }
 function cloudResetPassword(email) {
   var cfg = cloudCfg();
@@ -2156,6 +2369,7 @@ function docTs(doc) { return doc && typeof doc.ts === 'number' ? doc.ts : 0; }
 function tombstone(coll, id) {
   state.tombstones = state.tombstones || [];
   state.tombstones.push({ id: uid(), coll: coll, targetId: id, ts: Date.now() });
+  if (state.tombstones.length > 500) state.tombstones = state.tombstones.slice(-500);
   var arr = state[coll];
   if (Array.isArray(arr)) state[coll] = arr.filter(function (d) { return !d || d.id !== id; });
 }
@@ -2192,6 +2406,20 @@ function cloudPushAll() {
       fields: toFsFields({ estateId: ESTATE_ID, emails: state.rootAdmins || [] })
     }
   });
+  writes.push({
+    update: {
+      name: docPath(cfg, 'meta', 'dutyStatus'),
+      fields: toFsFields({ estateId: ESTATE_ID, map: state.dutyStatus || {} })
+    }
+  });
+  if (state.guardCode) {
+    writes.push({
+      update: {
+        name: docPath(cfg, 'meta', 'guardCode'),
+        fields: toFsFields({ estateId: ESTATE_ID, code: state.guardCode })
+      }
+    });
+  }
   var chunks = [];
   for (var i = 0; i < writes.length; i += 400) chunks.push(writes.slice(i, i + 400));
   return chunks.reduce(function (p, chunk) {
@@ -2215,11 +2443,20 @@ function cloudPullAll() {
   var cfg = cloudCfg();
   var a = cloudAuth();
   if (!cfg || !a) return Promise.reject(new Error('Sign in first'));
-  var pulls = SYNC_COLLS.map(function (coll) {
+  function pullColl(coll, token, acc) {
     return cloudApi('https://firestore.googleapis.com/v1/' + collPath(cfg, coll) +
-      '?pageSize=300', undefined, 'GET', a.idToken)
+      '?pageSize=300' + (token ? '&pageToken=' + encodeURIComponent(token) : ''), undefined, 'GET', a.idToken)
       .then(function (j) {
+        acc.push(j);
+        if (j.nextPageToken) return pullColl(coll, j.nextPageToken, acc);
+        return acc;
+      });
+  }
+  var pulls = SYNC_COLLS.map(function (coll) {
+    return pullColl(coll, null, [])
+      .then(function (pages) {
         var n = 0;
+        pages.forEach(function (j) {
         (j.documents || []).forEach(function (d) {
           var parts = d.name.split('/');
           var id = decodeURIComponent(parts[parts.length - 1]);
@@ -2243,6 +2480,7 @@ function cloudPullAll() {
           }
           if (mergeDoc(coll, doc)) n++;
         });
+        });
         return n;
       })
       .catch(function () { return 0; });
@@ -2251,10 +2489,30 @@ function cloudPullAll() {
     undefined, 'GET', a.idToken)
     .then(function (j) {
       var emails = fromFsFields(j.fields).emails;
-      if (Array.isArray(emails) && emails.length > (state.rootAdmins || []).length) {
-        state.rootAdmins = emails;
+      if (Array.isArray(emails)) {
+        var cur = JSON.stringify((state.rootAdmins || []).slice().sort());
+        var next = JSON.stringify(emails.slice().sort());
+        if (cur !== next) { state.rootAdmins = emails; return 1; }
+      }
+      return 0;
+    })
+    .catch(function () { return 0; }));
+  pulls.push(cloudApi('https://firestore.googleapis.com/v1/' + docPath(cfg, 'meta', 'dutyStatus'),
+    undefined, 'GET', a.idToken)
+    .then(function (j) {
+      var map = fromFsFields(j.fields).map;
+      if (map && typeof map === 'object') {
+        state.dutyStatus = map;
         return 1;
       }
+      return 0;
+    })
+    .catch(function () { return 0; }));
+  pulls.push(cloudApi('https://firestore.googleapis.com/v1/' + docPath(cfg, 'meta', 'guardCode'),
+    undefined, 'GET', a.idToken)
+    .then(function (j) {
+      var code = fromFsFields(j.fields).code;
+      if (code && !state.guardCode) { state.guardCode = code; return 1; }
       return 0;
     })
     .catch(function () { return 0; }));
@@ -2288,9 +2546,28 @@ function cloudSyncNow() {
       return res;
     })
     .catch(function (e) {
-      cloudSyncing = false;
-      toast('Cloud sync failed: ' + e.message, true);
-      throw e;
+      var retriable = /401|UNAUTHENTICATED|Invalid authentication/i.test(e.message || '');
+      if (!retriable) {
+        cloudSyncing = false;
+        toast('Cloud sync failed: ' + e.message, true);
+        throw e;
+      }
+      return cloudRefresh().then(function () {
+        return cloudPushAll();
+      }).then(function (pushed) {
+        return cloudPullAll().then(function (pulled) {
+          state.cloudSyncedAt = Date.now();
+          save();
+          cloudSyncing = false;
+          toast('Synced after re-auth - ' + pushed + ' pushed, ' + pulled + ' updated');
+          if (currentTab === 'settings') renderSettings();
+          return { pushed: pushed, pulled: pulled };
+        });
+      }).catch(function (e2) {
+        cloudSyncing = false;
+        toast('Cloud sync failed: ' + (e2.message || 'sign in again'), true);
+        throw e2;
+      });
     });
 }
 function renderCloudCard() {
@@ -2341,8 +2618,8 @@ function renderCloudCard() {
     forgot.addEventListener('click', function () {
       if (!em.value.trim()) { toast('Enter your email above first', true); return; }
       cloudResetPassword(em.value.trim())
-        .then(function () { toast('Reset link sent to ' + em.value.trim()); })
-        .catch(function (e) { toast(e.message, true); });
+        .then(function () { toast('If that email has an account, a reset link is on the way'); })
+        .catch(function () { toast('If that email has an account, a reset link is on the way'); });
     });
     row.appendChild(up); row.appendChild(inb);
     card.appendChild(em); card.appendChild(pw);
@@ -2395,7 +2672,7 @@ function renderAccessCard() {
   var card = el('div', 'card');
   card.appendChild(el('h3', null, 'Access control'));
   var pills = el('div', 'chip-row tight');
-  [['roster', 'Guard roster'], ['codes', 'Guard codes'], ['roles', 'Roles and tags'], ['groups', 'Groups'], ['root', 'Root admins']].forEach(function (p) {
+  [['roster', 'Guard roster'], ['codes', 'Guard codes'], ['roles', 'Roles and tags'], ['groups', 'Groups'], ['root', 'Root admins'], ['audit', 'Audit']].forEach(function (p) {
     var b = el('button', 'btn small' + (accessTab === p[0] ? ' primary' : ' ghost2'), p[1]);
     b.addEventListener('click', function () { accessTab = p[0]; renderAccessCard(); });
     pills.appendChild(b);
@@ -2409,10 +2686,37 @@ function renderAccessCard() {
       var row = el('div', 'user-row');
       var onD = isOnDuty(g.email);
       var dot = onD ? '<span class="chip live">On duty</span>' : '<span class="chip">Off duty</span>';
-      row.innerHTML = '<span>' + g.name + ' · ' + (ROLE_LABEL[g.role] || g.role) + ' ' + dot + ' ' + tagChips(g) + '</span>';
+      var nameWrap = el('span');
+      nameWrap.appendChild(document.createTextNode(g.name + ' · ' + (ROLE_LABEL[g.role] || g.role) + ' '));
+      var dotWrap = document.createElement('span');
+      dotWrap.textContent = onD ? 'On duty' : 'Off duty';
+      dotWrap.className = onD ? 'chip live' : 'chip';
+      nameWrap.appendChild(dotWrap);
+      userTags(g).forEach(function (t) {
+        var chip = document.createElement('span');
+        chip.className = 'chip yel';
+        chip.textContent = TAG_DEFS[t] || t;
+        nameWrap.appendChild(chip);
+      });
+      row.appendChild(nameWrap);
       card.appendChild(row);
     });
     card.appendChild(el('p', 'muted small', 'The coordinator refers to this list when assigning patrol shifts'));
+    if (hasRole(me, 'admin')) {
+      var gcRow = el('div', 'user-row');
+      gcRow.appendChild(el('span', null, 'Guard join code · ' + ensureGuardCode()));
+      var rgc = el('button', 'btn small ghost2', 'Rotate');
+      rgc.addEventListener('click', function () {
+        state.guardCode = genCode();
+        logAudit('guard_code_rotate', state.guardCode);
+        save();
+        renderAccessCard();
+        toast('Guard join code is now ' + state.guardCode);
+      });
+      gcRow.appendChild(rgc);
+      card.appendChild(gcRow);
+      card.appendChild(el('p', 'muted small', 'New guards must enter this code at registration'));
+    }
   }
 
   if (accessTab === 'codes') {
@@ -2458,6 +2762,7 @@ function renderAccessCard() {
         state.users.push(nu);
         var eg = state.groups.filter(function (g) { return g.kind === 'estate'; })[0];
         if (eg && eg.members.indexOf(em) < 0) eg.members.push(em);
+        logAudit('user_add', em + ' as ' + asel.value);
         save();
         renderAccessCard();
         toast(nm + ' added as ' + ROLE_LABEL[asel.value]);
@@ -2482,6 +2787,7 @@ function renderAccessCard() {
           sel.appendChild(o);
         });
         sel.addEventListener('change', function () {
+          logAudit('role_change', x.email + ' -> ' + sel.value);
           x.role = sel.value;
           if (!Array.isArray(x.tags)) x.tags = [];
           save();
@@ -2492,16 +2798,18 @@ function renderAccessCard() {
         if (x.email !== me.email) {
           var del = el('button', 'btn small danger', 'Remove');
           del.addEventListener('click', function () {
-            if (!confirm('Remove ' + x.name + ' from the estate? Their account and group memberships are deleted.')) return;
-            tombstone('users', x.id);
-            (state.groups || []).forEach(function (g) {
-              g.members = g.members.filter(function (m) { return m !== x.email; });
+            askConfirm('Remove account', 'Remove ' + x.name + ' from the estate? Their account and group memberships are deleted.', function () {
+              tombstone('users', x.id);
+              (state.groups || []).forEach(function (g) {
+                g.members = g.members.filter(function (m) { return m !== x.email; });
+              });
+              delete state.dutyStatus[x.email];
+              delete state.sosContacts[x.email];
+              logAudit('user_remove', x.email);
+              save();
+              renderAccessCard();
+              toast(x.name + ' removed');
             });
-            delete state.dutyStatus[x.email];
-            delete state.sosContacts[x.email];
-            save();
-            renderAccessCard();
-            toast(x.name + ' removed');
           });
           row.appendChild(del);
         }
@@ -2546,15 +2854,41 @@ function renderAccessCard() {
         });
         var dg = el('button', 'btn small danger', 'Delete ' + g.name);
         dg.addEventListener('click', function () {
-          if (!confirm('Delete the group ' + g.name + '? Its chat history stays but the group and its codes go.')) return;
-          tombstone('groups', g.id);
+          askConfirm('Delete group', 'Delete the group ' + g.name + '? Its chat history stays but the group and its codes go.', function () {
+            tombstone('groups', g.id);
+            logAudit('group_delete', g.name);
+            save();
+            renderAccessCard();
+            toast(g.name + ' deleted');
+          });
+        });
+        var rg = el('button', 'btn small ghost2', 'Rotate code');
+        rg.addEventListener('click', function () {
+          g.code = genCode();
+          logAudit('group_code_rotate', g.name);
           save();
           renderAccessCard();
-          toast(g.name + ' deleted');
+          toast(g.name + ' join code is now ' + g.code);
         });
+        card.appendChild(rg);
         card.appendChild(dg);
       });
       if (!(state.groups || []).length) card.appendChild(el('p', 'muted small', 'No groups yet'));
+    }
+  }
+
+  if (accessTab === 'audit') {
+    if (!hasRole(me, 'admin')) {
+      card.appendChild(el('p', 'muted small', 'Only admins and the root admin can see the audit trail'));
+    } else {
+      var entries = (state.auditLog || []).slice().reverse();
+      if (!entries.length) card.appendChild(el('p', 'muted small', 'No admin actions recorded yet'));
+      entries.slice(0, 100).forEach(function (a) {
+        var row = el('div', 'user-row');
+        row.appendChild(el('span', null, fmtDT(a.ts) + ' · ' + a.byName + ' · ' + a.action + (a.detail ? ' · ' + a.detail : '')));
+        card.appendChild(row);
+      });
+      if (entries.length > 100) card.appendChild(el('p', 'muted small', 'Showing the last 100 of ' + entries.length + ' actions'));
     }
   }
 
@@ -2573,6 +2907,7 @@ function renderAccessCard() {
         var rm = el('button', 'btn small danger', 'Remove');
         rm.addEventListener('click', function () {
           state.rootAdmins = (state.rootAdmins || []).filter(function (q) { return q !== em; });
+          logAudit('root_admin_remove', em);
           save();
           renderAccessCard();
           toast('Removed ' + em);
@@ -2590,6 +2925,7 @@ function renderAccessCard() {
         if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em2)) { toast('Enter a valid email', true); return; }
         state.rootAdmins = state.rootAdmins || [];
         if (state.rootAdmins.indexOf(em2) < 0) state.rootAdmins.push(em2);
+        logAudit('root_admin_add', em2);
         save();
         renderAccessCard();
         toast(em2 + ' added as root admin');
@@ -2608,6 +2944,8 @@ function renderAccessCard() {
       if (cinp.value.trim() !== ROOT_CLAIM_CODE) { toast('Wrong claim code', true); return; }
       state.rootAdmins = state.rootAdmins || [];
       if (state.rootAdmins.indexOf(me.email) < 0) state.rootAdmins.push(me.email);
+      ensureGuardCode();
+      logAudit('root_claim', me.email);
       save();
       renderAccessCard();
       renderSettings();
@@ -2707,6 +3045,11 @@ function renderSettings() {
   renderSosContacts();
   renderCloudCard();
   renderAccessCard();
+  var mdb = $('btnMyData');
+  if (mdb && !mdb.dataset.bound) {
+    mdb.dataset.bound = '1';
+    mdb.addEventListener('click', myDataModal);
+  }
 
   var schemaLine = ' · data schema v' + state.version;
   $('syncInfo').textContent = (state.cloudSyncedAt
@@ -3204,7 +3547,9 @@ function renderGateChip(c) {
 function ruleTextHtml(r) {
   var t = esc(r.text);
   (r.hi || []).forEach(function (h) {
-    t = t.split(esc(h)).join('<mark>' + esc(h) + '</mark>');
+    var eh = esc(h);
+    if (!eh) return;
+    t = t.split(eh).join('<mark>' + eh + '</mark>');
   });
   return t;
 }
@@ -3233,6 +3578,7 @@ function rulesModal() {
       var rm = el('button', 'btn small ghost2', '');
       rm.addEventListener('click', function () {
         tombstone('rules', r.id);
+        logAudit('rule_delete', r.id);
         save();
         rulesModal();
         toast('Rule removed');
@@ -3406,23 +3752,25 @@ function renderAdminQr() {
     right.appendChild(qb);
     var rn = el('button', 'btn small ghost2', 'Rename');
     rn.addEventListener('click', function () {
-      var nm = prompt('Checkpoint name', cp.name);
-      if (nm === null) return;
-      nm = nm.trim();
-      if (nm.length < 2) { toast('Name too short', true); return; }
-      cp.name = nm;
-      save();
-      renderAdminQr();
-      toast('Checkpoint renamed');
+      askText('Rename checkpoint', 'Checkpoint name', cp.name, function (nm) {
+        if (nm.length < 2) { toast('Name too short', true); return; }
+        cp.name = nm;
+        logAudit('checkpoint_rename', cp.id + ' -> ' + nm);
+        save();
+        renderAdminQr();
+        toast('Checkpoint renamed');
+      });
     });
     right.appendChild(rn);
     var db = el('button', 'btn small ghost2', 'Delete');
     db.addEventListener('click', function () {
-      if (!confirm('Delete checkpoint ' + cp.name + '? Guards can no longer scan it.')) return;
-      tombstone('checkpoints', cp.id);
-      save();
-      renderAdminQr();
-      toast('Checkpoint deleted');
+      askConfirm('Delete checkpoint', 'Delete ' + cp.name + '? Guards can no longer scan it.', function () {
+        tombstone('checkpoints', cp.id);
+        logAudit('checkpoint_delete', cp.id);
+        save();
+        renderAdminQr();
+        toast('Checkpoint deleted');
+      });
     });
     right.appendChild(db);
     var tb = el('button', 'btn small ghost2', cp.active === false ? 'Activate' : 'Retire');
@@ -3450,6 +3798,7 @@ function renderAdminQr() {
     if (nm.length < 2) { toast('Enter a checkpoint name', true); return; }
     var cp = { id: nextCpId(), name: nm, lat: lastFix ? lastFix.lat : ESTATE.lat, lng: lastFix ? lastFix.lng : ESTATE.lng, active: true };
     state.checkpoints.push(cp);
+    logAudit('checkpoint_add', cp.id + ' ' + nm);
     save();
     renderAdminQr();
     showQrModal('Checkpoint created', cp.id, cp.name, 'Scan payload: ' + cp.id);
@@ -3642,6 +3991,7 @@ function sharePos(s) {
     var p = lastFix ? { lat: lastFix.lat, lng: lastFix.lng } : simPersonPos(s.by);
     if (!s.path.length || Math.abs(s.path[s.path.length - 1][0] - p.lat) > 0.00001) {
       s.path.push([p.lat, p.lng]);
+      if (s.path.length > 120) s.path = s.path.slice(-120);
       if (s.path.length > 30) s.path = s.path.slice(-30);
     }
     return p;
@@ -5848,8 +6198,13 @@ function verifyByCodeModal() {
 
 /* ================= boot ================= */
 loadState();
+var lastErrMsg = '', lastErrAt = 0;
 window.addEventListener('error', function (e) {
-  toast('Error: ' + (e.message || 'unknown'), true);
+  var m = e.message || 'unknown';
+  var now = Date.now();
+  if (m === lastErrMsg && now - lastErrAt < 3000) return;
+  lastErrMsg = m; lastErrAt = now;
+  toast('Error: ' + m, true);
 });
 if (state.session) {
   enterApp();

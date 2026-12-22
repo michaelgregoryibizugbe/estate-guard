@@ -1,3 +1,60 @@
+# Harmony Haven Estate — EstateGuard v3.0-demo (versionCode 21, data schema v13)
+
+Security-hardening release addressing the top findings of the full vulnerability audit.
+Installs as an upgrade without losing data (v12 -> v13 migration backfills the new fields).
+
+## Security fixes
+- **XSS fixed** — `esc()` is now a real HTML escaper; all map popups, rule highlighting and
+  the member-name injection point are safe. Content-Security-Policy meta added (no inline
+  script, no framing, no object embeds).
+- **WebView least privilege** — local file and content-provider access disabled; only
+  camera and microphone permission requests are granted (everything else denied);
+  screenshots and screen recording blocked (FLAG_SECURE).
+- **Manifest** — `allowBackup=false` (estate data no longer rides in Android backups),
+  `usesCleartextTraffic=false` (HTTPS only).
+- **OTP hardening** — 5 wrong attempts lock the code for 60 s; the countdown timer is
+  properly cleaned up when leaving the OTP screen.
+- **No account enumeration** — sign-in and password-reset failures now give uniform,
+  non-revealing messages.
+- **Password policy** — max length enforced, common-password blacklist.
+- **Session timeout** — 15 minutes of inactivity signs you out.
+- **Guard registration gated** — guards can only register with the estate's rotating guard
+  join code (Access control > Guard roster shows and rotates it). No more self-appointing.
+- **Join codes rotatable** — every group (estate, committee, circle) has a Rotate code
+  action; the fixed HH-EST1 seed code is gone.
+- **Root rank integrity** — root-admin rank is only granted through the rootAdmins list,
+  never through a crafted role string on a user record.
+
+## New capabilities
+- **Audit trail** — every admin action (user add/remove, role changes, checkpoint
+  create/rename/delete, group delete, code rotations, root claims, fresh estate) is
+  recorded and viewable in Access control > Audit, and syncs to the cloud.
+- **Cloud durability** — pulls now follow pagination past 300 documents per collection;
+  sync auto-runs every 5 minutes and on network reconnect; expired tokens are refreshed
+  and the sync retried automatically once.
+- **Duty status and guard code now sync** across devices.
+- **Data disclosure** — first run shows exactly what is collected, who sees it, and how
+  to remove it.
+- **My data (Profile > My data)** — export everything recorded about you as JSON, and
+  delete your own account (self-service erasure).
+- **In-app confirmation modals** replace all native prompt/confirm dialogs.
+- **State hygiene** — expired live shares pruned, location paths capped at 120 points,
+  seen-alert lists capped, tombstones capped, error toasts de-duplicated, newer-version
+  state files refused instead of silently migrated.
+
+## Repo / engineering
+- `firestore.rules` — baseline security rules (auth required; ready for per-role claims).
+  Deploy with: `firebase deploy --only firestore:rules`
+- `build.sh` — one-command reproducible APK build.
+- `tools/smoke.js` + `tools/migtest.js` — the test harnesses are now in the repo.
+- `.github/workflows/ci.yml` — CI runs syntax + both harnesses on every push.
+
+## Still open (needs backend/infra, tracked for production)
+- Real server-side verification of the root claim code (currently client-held for the demo)
+- Real email/SMS OTP delivery, Firebase App Check, per-role Firestore claims
+- True end-to-end message keys, push notifications (FCM), background location
+- New production signing keystore (the demo keystore is public in this repo)
+
 # Harmony Haven Estate — EstateGuard v2.9-demo (versionCode 20, data schema v12)
 
 Investor demo build. Installs as an upgrade without losing data.

@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; media-src 'self' blob: data:; connect-src https:; font-src 'self'; object-src 'none'; frame-src 'none'">
 <title>Harmony Haven Estate</title>
 <link rel="stylesheet" href="vendor/leaflet.css">
 <link rel="stylesheet" href="style.css">
@@ -49,6 +50,10 @@
       <div class="seg" id="regRoleSeg">
         <button data-role="guard" class="segbtn">Guard</button>
         <button data-role="resident" class="segbtn active">Resident</button>
+      </div>
+      <div id="regGuardCodeWrap" class="hidden">
+        <label class="lbl">Guard join code</label>
+        <input id="regGuardCode" type="text" placeholder="Ask the estate owner" autocomplete="off">
       </div>
       <button id="btnRegister" class="btn primary">Register</button>
       <p class="muted small center"><a href="#" id="linkLogin">Back to sign in</a></p>
@@ -197,12 +202,13 @@
       <h3>Data</h3>
       <div class="row">
         <button id="btnExport" class="btn ghost">Export JSON</button>
+        <button id="btnMyData" class="btn ghost">My data</button>
         <button id="btnReset" class="btn danger">Reset app</button>
         <button id="btnFresh" class="btn danger">Start fresh estate</button>
       </div>
     </div>
     <div class="card center muted small">
-      Harmony Haven Estate · EstateGuard v2.9-demo · Investor showcase build<br>
+      Harmony Haven Estate · EstateGuard v3.0-demo · Investor showcase build<br>
       3B Elder Nwuba St, Lekki - Epe Expy, off Orchid Hotel Road, Lekki Penninsula II, Lekki 106104, Lagos<br>
       Backend: on-device storage + Firebase cloud (harmony-haven-estate)
     </div>
