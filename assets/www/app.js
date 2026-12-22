@@ -155,13 +155,13 @@ function defaultGroups() {
 function seedState() {
   var s = {
     users: [
-      { id: 'u-admin', name: 'Admin', email: 'admin@estate.demo', role: 'admin', bioEnabled: true, active: true },
-      { id: 'u-james', name: 'James Lim', email: 'james@estate.demo', role: 'guard', bioEnabled: true, active: true },
-      { id: 'u-sam', name: 'Sam Okafor', email: 'sam@estate.demo', role: 'guard', bioEnabled: false, active: true },
-      { id: 'u-priya', name: 'Priya Nair', email: 'priya@estate.demo', role: 'resident', bioEnabled: false, active: true },
-      { id: 'u-wei', name: 'Wei Ming', email: 'wei@estate.demo', role: 'resident', bioEnabled: false, active: true },
-      { id: 'u-raj', name: 'Raj Nair', email: 'raj@estate.demo', role: 'resident', bioEnabled: false, active: true },
-      { id: 'u-sara', name: 'Sara Osei', email: 'sara@estate.demo', role: 'resident', bioEnabled: false, active: true }
+      { id: 'u-admin', tags: [], name: 'Admin', email: 'admin@estate.demo', role: 'admin', bioEnabled: true, active: true },
+      { id: 'u-james', tags: [], name: 'James Lim', email: 'james@estate.demo', role: 'guard', bioEnabled: true, active: true },
+      { id: 'u-sam', tags: [], name: 'Sam Okafor', email: 'sam@estate.demo', role: 'guard', bioEnabled: false, active: true },
+      { id: 'u-priya', tags: [], name: 'Priya Nair', email: 'priya@estate.demo', role: 'resident', bioEnabled: false, active: true },
+      { id: 'u-wei', tags: [], name: 'Wei Ming', email: 'wei@estate.demo', role: 'resident', bioEnabled: false, active: true },
+      { id: 'u-raj', tags: [], name: 'Raj Nair', email: 'raj@estate.demo', role: 'resident', bioEnabled: false, active: true },
+      { id: 'u-sara', tags: [], name: 'Sara Osei', email: 'sara@estate.demo', role: 'resident', bioEnabled: false, active: true }
     ],
     session: null,
     checkpoints: JSON.parse(JSON.stringify(DEFAULT_CHECKPOINTS)),
@@ -178,6 +178,7 @@ function seedState() {
     alertsSeen: {},
     dutyStatus: {},
     dutyLog: [],
+    rootAdmins: [],
     mapNews: [],
     cloudSyncedAt: null,
     registeredBio: [],
@@ -205,7 +206,7 @@ function seedState() {
  *   v10 = map news geolocated around the estate + Lekki copy (current)
  * Old states are backed up under <STATE_KEY>.backup.<version> first.
  */
-var SCHEMA_VERSION = 10;
+var SCHEMA_VERSION = 11;
 
 var DEFAULT_PREFS = {
   tapMapReport: true,
@@ -228,6 +229,8 @@ function ensureCoreArrays(s) {
   if (!Array.isArray(s.drafts)) s.drafts = [];
   if (!Array.isArray(s.followTags)) s.followTags = [];
   if (!s.dutyStatus || typeof s.dutyStatus !== 'object') s.dutyStatus = {};
+  if (!Array.isArray(s.rootAdmins)) s.rootAdmins = [];
+  (s.users || []).forEach(function (u) { if (!Array.isArray(u.tags)) u.tags = []; });
   if (!s.alertsSeen || typeof s.alertsSeen !== 'object') s.alertsSeen = {};
   if (!Array.isArray(s.checkpoints) || !s.checkpoints.length) {
     s.checkpoints = JSON.parse(JSON.stringify(DEFAULT_CHECKPOINTS));
@@ -249,6 +252,11 @@ function ensureCoreArrays(s) {
 }
 
 var MIGRATIONS = {
+  10: function (s) { /* v10 -> v11: rbac - root admins, member tags */
+    if (!Array.isArray(s.rootAdmins)) s.rootAdmins = [];
+    (s.users || []).forEach(function (u) { if (!Array.isArray(u.tags)) u.tags = []; });
+    return s;
+  },
   1: function (s) { /* v1 -> v2: introduce network, reports, live shares, check-ins */
     ensureCoreArrays(s);
     [['u-sam', 'Sam Okafor', 'sam@estate.demo', 'guard'],
@@ -410,6 +418,83 @@ function shiftOf(ts) {
   return (h >= 7 && h < 19) ? 'day' : 'night';
 }
 
+/* ================= rbac (root admin, roles, tags) ================= */
+var ROLE_RANK = { resident: 0, guard: 1, security_coordinator: 2, admin: 3, root_admin: 4 };
+var ROLE_LABEL = { resident: 'Resident', guard: 'Guard', security_coordinator: 'Security coordinator',
+  admin: 'Admin', root_admin: 'Root admin' };
+var TAG_DEFS = { chairman: 'Estate chairman', treasurer: 'Estate treasurer',
+  security_coordinator: 'Security coordinator' };
+var ROOT_CLAIM_CODE = 'HH-ROOT-7412';
+
+function roleRank(u) {
+  if (!u) return -1;
+  if ((state.rootAdmins || []).indexOf(u.email) >= 0) return 4;
+  return ROLE_RANK[u.role] !== undefined ? ROLE_RANK[u.role] : 0;
+}
+function isRootAdmin(u) { return roleRank(u) === 4; }
+function hasRole(u, min) { return roleRank(u) >= (ROLE_RANK[min] !== undefined ? ROLE_RANK[min] : 0); }
+function roleLabel(u) {
+  if (isRootAdmin(u)) return 'Root admin';
+  return ROLE_LABEL[u.role] || 'Resident';
+}
+function effRole(u) { return isRootAdmin(u) ? 'admin' : (ROLE_RANK[u.role] >= 2 ? u.role : u.role); }
+function userTags(u) { return (u && Array.isArray(u.tags)) ? u.tags : []; }
+function tagChips(u) {
+  return userTags(u).map(function (t) {
+    return '<span class="chip yel">' + (TAG_DEFS[t] || t) + '</span>';
+  }).join(' ');
+}
+
+/* ================= secure messages (AES-GCM at rest + in cloud) ================= */
+var EG_MSG_SECRET = 'HH-msg-v1|a3e635|estate';
+var _msgKey = null;
+var _msgDecCache = {};
+function msgKey() {
+  if (_msgKey) return Promise.resolve(_msgKey);
+  if (typeof crypto === 'undefined' || !crypto.subtle) return Promise.resolve(null);
+  var enc = new TextEncoder();
+  return crypto.subtle.importKey('raw', enc.encode(EG_MSG_SECRET), 'PBKDF2', false, ['deriveKey'])
+    .then(function (base) {
+      return crypto.subtle.deriveKey(
+        { name: 'PBKDF2', salt: enc.encode('harmony-haven-estate'), iterations: 60000, hash: 'SHA-256' },
+        base, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+    })
+    .then(function (k) { _msgKey = k; return k; })
+    .catch(function () { return null; });
+}
+function b64(buf) {
+  var bytes = new Uint8Array(buf), bin = '';
+  for (var i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+  return btoa(bin);
+}
+function ub64(s) {
+  var bin = atob(s), bytes = new Uint8Array(bin.length);
+  for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return bytes;
+}
+function encText(plain) {
+  return msgKey().then(function (k) {
+    if (!k) return plain;
+    var iv = crypto.getRandomValues(new Uint8Array(12));
+    return crypto.subtle.encrypt({ name: 'AES-GCM', iv: iv }, k, new TextEncoder().encode(plain))
+      .then(function (ct) { return 'eg1.' + b64(iv) + '.' + b64(ct); });
+  });
+}
+function decText(s) {
+  if (typeof s !== 'string' || s.indexOf('eg1.') !== 0) return Promise.resolve(s);
+  if (_msgDecCache[s] !== undefined) return Promise.resolve(_msgDecCache[s]);
+  return msgKey().then(function (k) {
+    if (!k) return 'Encrypted message';
+    var parts = s.split('.');
+    return crypto.subtle.decrypt(
+      { name: 'AES-GCM', iv: ub64(parts[1]) }, k, ub64(parts[2]));
+  }).then(function (pt) {
+    var out = new TextDecoder().decode(pt);
+    _msgDecCache[s] = out;
+    return out;
+  }).catch(function () { return 'Encrypted message'; });
+}
+
 /* ================= auth ================= */
 var regRole = 'resident';
 var pendingOtp = null;   // { code, email }
@@ -427,6 +512,22 @@ $('linkRegister').addEventListener('click', function (e) { e.preventDefault(); s
 $('linkLogin').addEventListener('click', function (e) { e.preventDefault(); showAuthView('authViewLogin'); });
 $('linkLogin2').addEventListener('click', function (e) { e.preventDefault(); showAuthView('authViewLogin'); });
 $('linkLogin3').addEventListener('click', function (e) { e.preventDefault(); showAuthView('authViewLogin'); });
+$('linkResend').addEventListener('click', function (e) {
+  e.preventDefault();
+  if (pendingOtp) startOtp(pendingOtp.email);
+});
+$('btnGoogle').addEventListener('click', function () {
+  toast('Google sign-in lands with the Capacitor build - use email + 2FA here', true);
+});
+
+function copyCode(txt) {
+  var ta = document.createElement('textarea');
+  ta.value = txt;
+  document.body.appendChild(ta);
+  ta.select();
+  try { document.execCommand('copy'); toast('Copied'); } catch (e) { toast(txt, true); }
+  document.body.removeChild(ta);
+}
 
 var seg = $('regRoleSeg');
 seg.addEventListener('click', function (e) {
@@ -460,6 +561,10 @@ $('btnRegister').addEventListener('click', function () {
 $('btnOtpVerify').addEventListener('click', function () {
   var code = $('otpInput').value.trim();
   if (!pendingOtp) { showAuthView('authViewLogin'); return; }
+  if (Date.now() - pendingOtp.ts > OTP_TTL) {
+    toast('Code expired - request a new one', true);
+    return;
+  }
   if (code !== pendingOtp.code) { toast('Wrong code — check the demo code shown', true); return; }
   var u;
   if (pendingNew) {
@@ -521,15 +626,35 @@ function runBioPad(done) {
   padEl.addEventListener('mouseup', cancel);
 }
 
+var OTP_TTL = 60000;
+var otpTimer = null;
 function startOtp(email) {
   var code = '';
   for (var i = 0; i < 6; i++) code += Math.floor(Math.random() * 10);
-  pendingOtp = { email: email, code: code };
+  pendingOtp = { email: email, code: code, ts: Date.now() };
   $('otpTarget').textContent = email;
   $('otpDemoCode').textContent = code;
+  $('otpDemoCode').classList.remove('otp-expired');
   $('otpInput').value = '';
   $('bioOptIn').checked = false;
   showAuthView('authViewOtp');
+  if (otpTimer) clearInterval(otpTimer);
+  otpTimer = setInterval(function () {
+    if (!pendingOtp) { clearInterval(otpTimer); otpTimer = null; return; }
+    var left = OTP_TTL - (Date.now() - pendingOtp.ts);
+    var elx = $('otpExpiry');
+    if (!elx) { clearInterval(otpTimer); otpTimer = null; return; }
+    if (left <= 0) {
+      elx.textContent = 'Code expired - tap Resend code';
+      elx.classList.add('otp-expired');
+      $('otpDemoCode').classList.add('otp-expired');
+      clearInterval(otpTimer);
+      otpTimer = null;
+    } else {
+      elx.textContent = 'Expires in ' + Math.ceil(left / 1000) + 's';
+      elx.classList.remove('otp-expired');
+    }
+  }, 500);
 }
 
 /* ================= app shell ================= */
@@ -637,7 +762,8 @@ function applyRoleTabs() {
   var btns = document.querySelectorAll('.tabbar .tab');
   for (var i = 0; i < btns.length; i++) {
     var roles = (btns[i].getAttribute('data-roles') || '').split(',');
-    if (roles.indexOf(u.role) < 0) btns[i].classList.add('hidden');
+    var myRole = isRootAdmin(u) ? 'admin' : u.role;
+    if (roles.indexOf(myRole) < 0) btns[i].classList.add('hidden');
     else btns[i].classList.remove('hidden');
   }
   var fab = $('sosFab');
@@ -735,7 +861,7 @@ function renderDash() {
   renderGateChip(c);
 
   var alarms = activeAlarms();
-  if (alarms.length && (u.role === 'guard' || u.role === 'admin')) {
+  if (alarms.length && hasRole(u, 'guard')) {
     var st = el('div', 'section-title', 'Active alerts');
     c.appendChild(st);
     alarms.forEach(function (a) {
@@ -1676,7 +1802,9 @@ function renderChat(groupId) {
     var div = el('div', 'msg' + (m.author === u.email ? ' mine' : ''));
     if (m.author !== u.email) div.appendChild(el('div', 'author', m.authorName + ' · ' + m.role));
     if (m.kind === 'text') {
-      div.appendChild(document.createTextNode(m.text));
+      var tnode = document.createTextNode('');
+      div.appendChild(tnode);
+      decText(m.text).then(function (plain) { tnode.textContent = plain; });
     } else if (m.kind === 'image') {
       var img = el('img', 'att');
       div.appendChild(img);
@@ -1717,7 +1845,16 @@ function pushMessage(kind, payload, groupId) {
     id: uid(), ts: Date.now(), author: u.email, authorName: u.name, role: u.role,
     kind: kind, groupId: groupId || 'g-estate'
   };
-  if (kind === 'text') m.text = payload.text;
+  if (kind === 'text') {
+    encText(payload.text).then(function (enc) {
+      m.text = enc;
+      state.messages.push(m);
+      if (state.messages.length > 400) state.messages = state.messages.slice(-400);
+      save();
+      renderChat(m.groupId);
+    });
+    return;
+  }
   else {
     m.mediaId = payload.mediaId;
     m.mediaMime = payload.mediaMime;
@@ -2052,7 +2189,12 @@ function cloudPushAll() {
       }
     });
   });
-  if (!writes.length) return Promise.resolve(0);
+  writes.push({
+    update: {
+      name: docPath(cfg, 'meta', 'rootAdmins'),
+      fields: toFsFields({ estateId: ESTATE_ID, emails: state.rootAdmins || [] })
+    }
+  });
   var chunks = [];
   for (var i = 0; i < writes.length; i += 400) chunks.push(writes.slice(i, i + 400));
   return chunks.reduce(function (p, chunk) {
@@ -2099,6 +2241,17 @@ function cloudPullAll() {
       })
       .catch(function () { return 0; });
   });
+  pulls.push(cloudApi('https://firestore.googleapis.com/v1/' + docPath(cfg, 'meta', 'rootAdmins'),
+    undefined, 'GET', a.idToken)
+    .then(function (j) {
+      var emails = fromFsFields(j.fields).emails;
+      if (Array.isArray(emails) && emails.length > (state.rootAdmins || []).length) {
+        state.rootAdmins = emails;
+        return 1;
+      }
+      return 0;
+    })
+    .catch(function () { return 0; }));
   return Promise.all(pulls).then(function (res) {
     return res.reduce(function (x, y) { return x + y; }, 0);
   });
@@ -2214,6 +2367,159 @@ function renderCloudCard() {
   box.appendChild(card);
 }
 
+
+/* ================= access control card ================= */
+var accessTab = 'roster';
+function renderAccessCard() {
+  var box = $('accessBox');
+  if (!box) return;
+  var me = currentUser();
+  if (!hasRole(me, 'security_coordinator')) { box.innerHTML = ''; return; }
+  box.innerHTML = '';
+
+  var card = el('div', 'card');
+  card.appendChild(el('h3', null, 'Access control'));
+  var pills = el('div', 'chip-row tight');
+  [['roster', 'Guard roster'], ['codes', 'Guard codes'], ['roles', 'Roles and tags'], ['root', 'Root admins']].forEach(function (p) {
+    var b = el('button', 'btn small' + (accessTab === p[0] ? ' primary' : ' ghost2'), p[1]);
+    b.addEventListener('click', function () { accessTab = p[0]; renderAccessCard(); });
+    pills.appendChild(b);
+  });
+  card.appendChild(pills);
+
+  if (accessTab === 'roster') {
+    var guards = state.users.filter(function (x) { return (x.role === 'guard' || x.role === 'security_coordinator') && x.active !== false; });
+    if (!guards.length) card.appendChild(el('p', 'muted small', 'No guards registered yet'));
+    guards.forEach(function (g) {
+      var row = el('div', 'user-row');
+      var onD = isOnDuty(g.email);
+      var dot = onD ? '<span class="chip live">On duty</span>' : '<span class="chip">Off duty</span>';
+      row.innerHTML = '<span>' + g.name + ' · ' + (ROLE_LABEL[g.role] || g.role) + ' ' + dot + ' ' + tagChips(g) + '</span>';
+      card.appendChild(row);
+    });
+    card.appendChild(el('p', 'muted small', 'The coordinator refers to this list when assigning patrol shifts'));
+  }
+
+  if (accessTab === 'codes') {
+    var groups = state.groups || [];
+    if (!groups.length) card.appendChild(el('p', 'muted small', 'No groups yet - create one in Network'));
+    groups.forEach(function (g) {
+      var row = el('div', 'user-row');
+      row.appendChild(el('span', null, g.name + ' · code ' + (g.code || '-')));
+      var cp = el('button', 'btn small ghost2', 'Copy');
+      cp.addEventListener('click', function () { copyCode(g.code || ''); });
+      row.appendChild(cp);
+      card.appendChild(row);
+    });
+    card.appendChild(el('p', 'muted small', 'Share these codes so guards join the right groups'));
+  }
+
+  if (accessTab === 'roles') {
+    if (!hasRole(me, 'admin')) {
+      card.appendChild(el('p', 'muted small', 'Only admins and the root admin can change roles and tags'));
+    } else {
+      state.users.forEach(function (x) {
+        var row = el('div', 'user-row');
+        row.appendChild(el('span', null, x.name + ' · ' + x.email));
+        var sel = document.createElement('select');
+        sel.className = 'sel';
+        ['resident', 'guard', 'security_coordinator', 'admin'].forEach(function (r) {
+          var o = document.createElement('option');
+          o.value = r; o.textContent = ROLE_LABEL[r];
+          if (x.role === r) o.selected = true;
+          sel.appendChild(o);
+        });
+        sel.addEventListener('change', function () {
+          x.role = sel.value;
+          if (!Array.isArray(x.tags)) x.tags = [];
+          save();
+          renderAccessCard();
+          toast(x.name + ' is now ' + ROLE_LABEL[sel.value]);
+        });
+        row.appendChild(sel);
+        card.appendChild(row);
+        var tagRow = el('div', 'chip-row tight');
+        Object.keys(TAG_DEFS).forEach(function (t) {
+          var on = userTags(x).indexOf(t) >= 0;
+          var b = el('button', 'btn small' + (on ? ' primary' : ' ghost2'), TAG_DEFS[t]);
+          b.addEventListener('click', function () {
+            if (!Array.isArray(x.tags)) x.tags = [];
+            if (on) x.tags = x.tags.filter(function (q) { return q !== t; });
+            else x.tags.push(t);
+            save();
+            renderAccessCard();
+          });
+          tagRow.appendChild(b);
+        });
+        card.appendChild(tagRow);
+      });
+    }
+  }
+
+  if (accessTab === 'root') {
+    if (!isRootAdmin(me)) {
+      card.appendChild(el('p', 'muted small', 'Root admins only'));
+    } else {
+      var list = state.rootAdmins || [];
+      card.appendChild(el('p', 'muted small', list.length
+        ? 'Root admins: ' + list.join(', ')
+        : 'No root admins assigned yet'));
+      list.forEach(function (em) {
+        if (em === me.email) return;
+        var row = el('div', 'user-row');
+        row.appendChild(el('span', null, em));
+        var rm = el('button', 'btn small danger', 'Remove');
+        rm.addEventListener('click', function () {
+          state.rootAdmins = (state.rootAdmins || []).filter(function (q) { return q !== em; });
+          save();
+          renderAccessCard();
+          toast('Removed ' + em);
+        });
+        row.appendChild(rm);
+        card.appendChild(row);
+      });
+      var addWrap = el('div', 'row');
+      var inp = document.createElement('input');
+      inp.type = 'email';
+      inp.placeholder = 'email@estate.com';
+      var ab = el('button', 'btn ghost2', 'Assign root admin');
+      ab.addEventListener('click', function () {
+        var em2 = inp.value.trim().toLowerCase();
+        if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em2)) { toast('Enter a valid email', true); return; }
+        state.rootAdmins = state.rootAdmins || [];
+        if (state.rootAdmins.indexOf(em2) < 0) state.rootAdmins.push(em2);
+        save();
+        renderAccessCard();
+        toast(em2 + ' added as root admin');
+      });
+      addWrap.appendChild(inp);
+      addWrap.appendChild(ab);
+      card.appendChild(addWrap);
+    }
+    var claimWrap = el('div', 'row');
+    var cinp = document.createElement('input');
+    cinp.type = 'text';
+    cinp.placeholder = 'Root claim code';
+    var cb = el('button', 'btn ghost2', 'Claim root');
+    cb.addEventListener('click', function () {
+      if (!me) { toast('Sign in first', true); return; }
+      if (cinp.value.trim() !== ROOT_CLAIM_CODE) { toast('Wrong claim code', true); return; }
+      state.rootAdmins = state.rootAdmins || [];
+      if (state.rootAdmins.indexOf(me.email) < 0) state.rootAdmins.push(me.email);
+      save();
+      renderAccessCard();
+      renderSettings();
+      toast('You are now a root admin');
+    });
+    claimWrap.appendChild(cinp);
+    claimWrap.appendChild(cb);
+    card.appendChild(claimWrap);
+    card.appendChild(el('p', 'muted small', 'The claim code is held by the estate owner only'));
+  }
+
+  box.appendChild(card);
+}
+
 /* ================= settings ================= */
 var profTab = 'reports';
 
@@ -2298,6 +2604,7 @@ function renderSettings() {
   renderProfList(u);
   renderSosContacts();
   renderCloudCard();
+  renderAccessCard();
 
   var schemaLine = ' · data schema v' + state.version;
   $('syncInfo').textContent = (state.cloudSyncedAt
@@ -2307,7 +2614,7 @@ function renderSettings() {
   var ub = $('userListBox');
   ub.innerHTML = '';
   var u2 = currentUser();
-  if (u2.role === 'admin') {
+  if (hasRole(u2, 'admin')) {
     state.users.forEach(function (x) {
       var row = el('div', 'user-row');
       var l = el('span', null, x.name + ' · ' + x.role + (x.active === false ? ' (disabled)' : ''));
@@ -2774,7 +3081,7 @@ function renderAlerts() {
   cw.innerHTML = '';
   renderNoticeComposer(cw);
   renderNotices();
-  if (u.role === 'admin') {
+  if (hasRole(u, 'admin')) {
     var card = el('div', 'card alert-form');
     card.appendChild(el('h3', null, 'Post area update'));
     var t = document.createElement('input');
@@ -2897,7 +3204,7 @@ function rulesModal() {
     var tx = el('span', 'rule-t');
     tx.innerHTML = ruleTextHtml(r);
     row.appendChild(tx);
-    if (u.role === 'admin') {
+    if (hasRole(u, 'admin')) {
       var rm = el('button', 'btn small ghost2', '');
       rm.addEventListener('click', function () {
         state.rules = state.rules.filter(function (x) { return x.id !== r.id; });
@@ -2910,7 +3217,7 @@ function rulesModal() {
     list.appendChild(row);
   });
   box.appendChild(list);
-  if (u.role === 'admin') {
+  if (hasRole(u, 'admin')) {
     var addRow = el('div', 'rules-addrow');
     var inp = document.createElement('input');
     inp.type = 'text';
@@ -2975,7 +3282,7 @@ function noticeCard(n, u) {
   if (n.body) d.appendChild(el('p', 'notice-body', n.body));
   d.appendChild(el('p', 'notice-safety', 'This measure is for your safety and security. Please plan accordingly.'));
   d.appendChild(el('div', 'stamp', 'Posted by ' + n.byName + ' · ' + fmtDT(n.ts)));
-  if (u.role === 'admin' && n.active !== false) {
+  if (hasRole(u, 'admin') && n.active !== false) {
     var end = el('button', 'btn small ghost2', 'End notice');
     end.addEventListener('click', function () {
       n.active = false;
@@ -3005,7 +3312,7 @@ function renderNotices() {
   act.slice().sort(function (a, b2) { return b2.ts - a.ts; }).forEach(function (n) {
     card.appendChild(noticeCard(n, u));
   });
-  if (old.length && u.role === 'admin') {
+  if (old.length && hasRole(u, 'admin')) {
     card.appendChild(el('div', 'section-title', 'Ended notices'));
     old.slice().sort(function (a, b2) { return b2.ts - a.ts; }).forEach(function (n) {
       card.appendChild(noticeCard(n, u));
@@ -4510,7 +4817,7 @@ function checkinTick() {
   if (changed) {
     save();
     checkAlarms();
-    if (currentTab === 'dash' && currentUser() && (currentUser().role === 'guard' || currentUser().role === 'admin')) renderDash();
+    if (currentTab === 'dash' && currentUser() && hasRole(currentUser(), 'guard')) renderDash();
   }
 }
 

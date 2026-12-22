@@ -1,3 +1,34 @@
+# Harmony Haven Estate — EstateGuard v2.8-demo (versionCode 19, data schema v11)
+
+Investor demo build. Installs as an upgrade without losing data (v10 -> v11 migration
+backfills root admins and member tags automatically).
+
+## What's new
+- **Root admin + RBAC** — role ladder: resident < guard < security coordinator < admin <
+  root admin. You are the root admin: open Settings > Access control > Root admins and
+  claim it with the owner code `HH-ROOT-7412`, then assign other root admins by email.
+- **Security coordinator role** — sees the Access control card and both the Patrol and
+  Reports tabs; keeps the guard roster (names, roles, on/off duty status, tags).
+- **Guard codes** — Access control > Guard codes lists every group with its join code and
+  a copy button, so guards can be given the right codes.
+- **Roles and tags editor** — admins change any user's role (resident, guard, security
+  coordinator, admin) and attach member tags: Estate chairman, Estate treasurer,
+  Security coordinator.
+- **Encrypted messages** — chat text is encrypted with AES-GCM before it is stored on the
+  device or pushed to Firestore, and decrypted only when rendered. Old plain messages
+  still display.
+- **OTP timeout** — two-factor codes now expire 60 seconds after they are generated, with
+  a live countdown; expired codes are rejected and can be resent.
+- **Google sign-in button** — visible on the login screen; in this REST-only demo build it
+  explains that it lands with the Capacitor build (real Google OAuth needs the native
+  shell). Email + 2FA works fully meanwhile.
+- **Registration hardened** — Admin is no longer selectable at sign-up; admin accounts
+  can only be granted from Access control by an existing admin or root.
+
+## Notes
+- The root claim code is baked into this build for the demo; before production it should
+  move to a server-side check (on the roadmap with the Capacitor + functions work).
+
 # Harmony Haven Estate — EstateGuard v2.7-demo (versionCode 18, data schema v10)
 
 Investor demo build. Installs as an upgrade without losing data.
