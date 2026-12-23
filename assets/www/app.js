@@ -919,6 +919,7 @@ var TABS = {
 function applyRoleTabs() {
   var u = currentUser();
   if (!u) return;
+  $('appScreen').setAttribute('data-user-role', u.role);
   var btns = document.querySelectorAll('.tabbar .tab');
   for (var i = 0; i < btns.length; i++) {
     var roles = (btns[i].getAttribute('data-roles') || '').split(',');
@@ -950,7 +951,8 @@ function switchTab(tab) {
   var ht = $('hdrTitle');
   if (ht) ht.textContent = TABS[tab].title;
   var u = currentUser();
-  $('hdrSub').textContent = u ? (u.name + ' · ' + u.role + ' · ' + ESTATE.name) : '';
+  if (u) $('appScreen').setAttribute('data-user-role', u.role);
+  $('hdrSub').textContent = u ? (u.name + ' · ' + (ROLE_LABEL[u.role] || u.role)) : '';
   if (tab === 'dash') renderDash();
   if (tab === 'patrol') renderPatrol();
   if (tab === 'history') { renderHistory(); renderSafetyIndex(); scheduleMapFix(); }
@@ -1047,7 +1049,7 @@ function renderDash() {
 
     renderHomeSearch(c);
 
-    var rep = el('div', 'card');
+    var rep = el('div', 'card design-report-card');
     rep.appendChild(el('h3', null, 'Report now'));
     rep.appendChild(el('p', 'muted small', 'See something? Let your estate know.'));
     var streakRow = el('div', 'streak-row');
@@ -1080,7 +1082,7 @@ function renderDash() {
     rep.appendChild(sides);
     c.appendChild(rep);
 
-    var amb = el('button', 'amb-row');
+    var amb = el('button', 'amb-row design-ambassador');
     amb.appendChild(el('span', null, ''));
     amb.appendChild(document.createTextNode(state.ambassador
       ? 'Gold Ambassador — thanks for keeping the estate safe'
@@ -1089,7 +1091,7 @@ function renderDash() {
     amb.addEventListener('click', ambassadorModal);
     c.appendChild(amb);
 
-    var actsCard = el('div', 'card');
+    var actsCard = el('div', 'card design-safety-card');
     var acts = el('div', 'actions-row');
     var walkBtn = el('button', 'action-btn', '');
     walkBtn.appendChild(el('span', 'ico', ''));
@@ -1512,6 +1514,12 @@ function renderPatrol() {
   todayScansFor(u.email).forEach(function (s) { if (!done[s.cpId] || s.ts > done[s.cpId]) done[s.cpId] = s.ts; });
   var n = 0;
   CPS().forEach(function (cp) { if (done[cp.id]) n++; });
+  var routeHead = $('viewPatrol').querySelector('.patrol-route-card h3');
+  if (routeHead) {
+    var oldCount = routeHead.querySelector('.route-count');
+    if (oldCount) oldCount.remove();
+    routeHead.appendChild(el('span', 'chip route-count', n + ' of ' + CPS().length + ' scanned'));
+  }
   var track = el('div', 'progress-track');
   var fill = el('div', 'progress-fill');
   fill.style.width = Math.round(n / Math.max(1, CPS().length) * 100) + '%';
@@ -3094,7 +3102,7 @@ function renderSettings() {
   pb.innerHTML = '';
 
   var head = el('div', 'prof-head');
-  head.appendChild(el('h2', 'prof-title', 'Profile & Setup'));
+  head.appendChild(el('h2', 'prof-title', 'Profile & setup'));
   var gear = el('button', 'prof-gear', '');
   gear.addEventListener('click', profileSetup);
   head.appendChild(gear);
@@ -3111,6 +3119,7 @@ function renderSettings() {
   pb.appendChild(statRow);
 
   var idRow = el('div', 'prof-id');
+  idRow.appendChild(el('div', 'avatar', (u.name || '?').charAt(0).toUpperCase()));
   idRow.appendChild(el('span', null, u.name));
   idRow.appendChild(el('span', 'vbadge', '✓'));
   pb.appendChild(idRow);
@@ -4229,7 +4238,7 @@ function shareLiveModal() {
 
   box.appendChild(el('label', 'lbl', 'How long?'));
   var dur = el('div', 'cats');
-  var durs = [[1, '1 hour'], [4, '4 hours'], [8, '8 hours'], [24, '24 hours']];
+  var durs = [[1, '1 hr'], [4, '4 hrs'], [8, '8 hrs'], [24, '24 hrs']];
   var dPick = 4;
   durs.forEach(function (d, i) {
     var b = el('button', 'cat' + (i === 1 ? ' on' : ''), d[1]);
@@ -4706,7 +4715,7 @@ var CI_DRAFT = null;
 function openCheckinHub() {
   var box = el('div');
   var tabs = el('div', 'ci-tabs');
-  [['create', 'Create'], ['mine', 'Mine'], ['following', 'Following'], ['blocked', 'Blocked'], ['history', 'History']].forEach(function (t) {
+  [['create', 'Create'], ['mine', 'Mine'], ['following', 'Follow'], ['blocked', 'Blocked'], ['history', 'History']].forEach(function (t) {
     var b = el('button', 'ci-tab' + (ciTab === t[0] ? ' on' : ''), t[1]);
     b.addEventListener('click', function () {
       ciTab = t[0];
@@ -5544,8 +5553,8 @@ function walkWithMeModal() {
 
   var hero = el('div', 'walk-hero');
   hero.appendChild(el('div', 'walk-ico', ''));
-  hero.appendChild(el('h4', null, 'What is Walk With Me?'));
-  hero.appendChild(el('p', 'walk-sub', 'Share a live walk with people you trust. Pick a destination, choose who can watch, and they follow your route until you arrive.'));
+  hero.appendChild(el('h4', null, 'Share a live walk'));
+  hero.appendChild(el('p', 'walk-sub', 'Pick a destination, choose who can watch, and they follow your route until you arrive safely.'));
   box.appendChild(hero);
 
   var mapMock = el('div', 'walk-map');
@@ -5560,7 +5569,7 @@ function walkWithMeModal() {
   dest.type = 'text';
   dest.placeholder = 'Pick a destination or just start walking';
   box.appendChild(dest);
-  box.appendChild(el('label', 'lbl', 'Who walks with you (virtually)?'));
+  box.appendChild(el('label', 'lbl', 'Who walks with you?'));
   var sel = document.createElement('select');
   var g0 = document.createElement('option');
   g0.value = 'estate'; g0.textContent = ' Community (estate)';
@@ -5573,9 +5582,8 @@ function walkWithMeModal() {
   box.appendChild(sel);
 
   var list = el('div', 'wl-checkcard');
-  [['Pick a destination or just start walking'],
-   ['Choose who can watch, circle members or SOS contacts'],
-   ['End the walk anytime; history stays on your Walk With Me hub']].forEach(function (item) {
+  [['End the walk anytime; history stays on your Walk With Me hub'],
+   ['Watchers are notified immediately if you trigger SOS.']].forEach(function (item) {
     var row = el('div', 'wl-check');
     row.appendChild(el('span', 'wl-ck', ''));
     row.appendChild(el('span', null, item[0]));
