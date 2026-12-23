@@ -1,0 +1,33 @@
+{
+  "screens": [
+    "01-sign-in.png",
+    "02-create-account.png",
+    "03-otp-verification.png",
+    "04-resident-home.png",
+    "05-guard-home.png",
+    "06-admin-home.png",
+    "07-patrol-scanner.png",
+    "08-patrol-history.png",
+    "09-map.png",
+    "10-live-radar.png",
+    "11-reports.png",
+    "12-report-details.png",
+    "13-incident-types.png",
+    "14-network.png",
+    "15-group-chat.png",
+    "16-checkin-mine.png",
+    "17-checkin-create.png",
+    "18-safety-index.png",
+    "19-alerts-notices.png",
+    "20-profile-settings.png",
+    "21-access-control.png",
+    "22-checkpoint-qr.png",
+    "23-estate-rules.png",
+    "24-profile-setup.png",
+    "25-walk-with-me.png",
+    "26-share-live.png",
+    "27-id-hub.png"
+  ],
+  "capturedAt": "2026-12-23T03:13:22.719Z",
+  "viewport": "390x844@2x"
+}
