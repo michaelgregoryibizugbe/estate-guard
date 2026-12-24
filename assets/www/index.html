@@ -7,6 +7,7 @@
 <title>Harmony Haven Estate</title>
 <link rel="stylesheet" href="vendor/leaflet.css">
 <link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="design.css">
 </head>
 <body>
 
@@ -14,16 +15,17 @@
 <div id="authScreen" class="screen">
   <div class="auth-wrap">
     <div class="auth-logo">
-      <div class="shield"></div>
+      <div class="shield"><svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 20 6v5c0 5-3.5 8.5-8 10-4.5-1.5-8-5-8-10V6l8-3Z"/><path d="m8.5 12 2.2 2.2 4.8-5"/></svg></div>
       <h1>Harmony Haven</h1>
       <p class="muted">Estate, Orchid Rd — Security &amp; Community</p>
     </div>
 
     <div id="authViewLogin" class="card auth-card">
       <h2>Sign in</h2>
+      <p class="muted small">Access your resident, guard, or admin portal.</p>
       <label class="lbl">Email</label>
       <input id="loginEmail" type="email" placeholder="you@estate.com" autocomplete="email">
-      <button id="btnLogin" class="btn primary">Continue</button>
+      <button id="btnLogin" class="btn primary">Sign in with email</button>
       <div class="divider"><span>or</span></div>
       <button id="btnGoogle" class="btn ghost">
         <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v4.5h4.5"/><path d="M21 12a9 9 0 1 1-2.6-6.3"/></svg>
@@ -92,7 +94,7 @@
 <div id="appScreen" class="screen hidden">
   <header class="topbar">
     <div>
-      <div class="topbar-title">Harmony<span>&nbsp;Haven</span></div>
+      <div class="topbar-title"><span class="brand-shield"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 20 6v5c0 5-3.5 8.5-8 10-4.5-1.5-8-5-8-10V6l8-3Z"/><path d="m8.5 12 2.2 2.2 4.8-5"/></svg></span><span>Harmony<span>&nbsp;Haven</span></span></div>
       <div class="topbar-sub" id="hdrSub"></div>
     </div>
     <div class="topbar-right">
@@ -107,7 +109,7 @@
   </main>
 
   <main id="viewPatrol" class="view hidden">
-    <div class="card">
+    <div class="card patrol-scanner-card">
       <h3>Patrol checkpoint scanner</h3>
       <p class="muted small">Point the camera at a route QR code. Each snap is geotagged &amp; timestamped automatically.</p>
       <div id="scanBox" class="scan-box">
@@ -117,15 +119,15 @@
       </div>
       <div class="row">
         <button id="btnScanStart" class="btn primary">▶ Start camera</button>
-        <button id="btnScanSim" class="btn ghost">Simulate scan (demo)</button>
+        <button id="btnScanSim" class="btn ghost">Simulate scan</button>
       </div>
       <div id="geoStatus" class="muted small geo-status">Location: waiting…</div>
     </div>
-    <div class="card">
+    <div class="card patrol-route-card">
       <h3>Route progress</h3>
       <div id="routeProgress"></div>
     </div>
-    <div class="card">
+    <div class="card patrol-snaps-card">
       <h3>Today's snaps</h3>
       <div id="todayScans"></div>
     </div>
@@ -133,7 +135,7 @@
 
   <main id="viewHistory" class="view hidden">
     <div id="idxBox"></div>
-    <div class="card">
+    <div class="card design-map-card">
       <div class="row between">
         <h3>Patrol history</h3>
         <select id="histFilter">
@@ -143,14 +145,14 @@
           <option value="mine">Mine</option>
         </select>
       </div>
-      <div id="mapWrap" class="map-wrap hidden"><div id="map"></div></div>
+      <div id="mapWrap" class="map-wrap"><div id="map"></div></div>
       <div id="radarWrap" class="map-wrap hidden">
         <div id="radarMap"></div>
         <div id="radarLegend" class="radar-legend"></div>
       </div>
       <div class="row seg2" id="histToggle">
-        <button data-v="list" class="segbtn active">List</button>
-        <button data-v="map" class="segbtn">Map</button>
+        <button data-v="list" class="segbtn">List</button>
+        <button data-v="map" class="segbtn active">Map</button>
         <button data-v="live" class="segbtn">Live radar</button>
       </div>
       <div id="liveStatus" class="livestatus hidden"></div>
@@ -163,13 +165,13 @@
   </main>
 
   <main id="viewAlerts" class="view hidden">
-    <div class="backrow"><button id="btnAlertsBack" class="btn small ghost2">← Home</button></div>
+    <div class="backrow design-page-backrow"><h1>Security notices</h1><button id="btnAlertsBack" class="btn small ghost2">← Home</button></div>
     <div id="noticeBox"></div>
     <div id="alertComposeWrap"></div>
-    <div class="card">
+    <div class="card design-advisories-card">
       <div class="row between">
-        <h3>Estate updates &amp; advisories</h3>
-        <button id="btnMarkSeen" class="btn small ghost2">✓ Mark all read</button>
+        <h3>Estate advisories</h3>
+        <button id="btnMarkSeen" class="btn small ghost2">Mark all read</button>
       </div>
       <p class="muted small">Updates and tips from around the estate neighbourhood, posted by the admin team.</p>
       <div id="areaAlerts"></div>
@@ -198,13 +200,13 @@
     <div id="sosBox"></div>
     <div id="cloudBox"></div>
     <div id="accessBox"></div>
-    <div class="card">
+    <div class="card design-data-card">
       <h3>Data</h3>
-      <div class="row">
+      <div class="row design-data-actions">
         <button id="btnExport" class="btn ghost">Export JSON</button>
         <button id="btnMyData" class="btn ghost">My data</button>
         <button id="btnReset" class="btn danger">Reset app</button>
-        <button id="btnFresh" class="btn danger">Start fresh estate</button>
+        <button id="btnFresh" class="btn danger">Fresh estate</button>
       </div>
     </div>
     <div class="card center muted small">
@@ -220,8 +222,8 @@
     <button class="tab active" data-tab="dash" data-roles="guard,resident,admin"><span class="ticon"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11.5 12 5l8 6.5"/><path d="M6 10.5V19h12v-8.5"/></svg></span><span>Home</span></button>
     <button class="tab" data-tab="patrol" data-roles="guard,security_coordinator,admin"><span class="ticon"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="7" width="17" height="12" rx="2"/><circle cx="12" cy="13" r="3.5"/><path d="M9 7l1.2-2.5h3.6L15 7"/></svg></span><span>Patrol</span></button>
     <button class="tab" data-tab="history" data-roles="guard,resident,admin"><span class="ticon"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-6.5-5.4-6.5-10a6.5 6.5 0 0 1 13 0c0 4.6-6.5 10-6.5 10z"/><circle cx="12" cy="11" r="2.4"/></svg></span><span>Map</span></button>
-    <button class="tab" data-tab="reports" data-roles="resident,security_coordinator,admin"><span class="ticon"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 10.5v3L14 18V6L3.5 10.5z"/><path d="M16 9.5a4.5 4.5 0 0 1 0 5"/><path d="M6.5 14.8 7.5 19h2l-.8-4.5"/></svg></span><span>Reports</span></button>
-    <button class="tab" data-tab="network" data-roles="guard,resident,admin"><span class="ticon"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M4 12h16"/><ellipse cx="12" cy="12" rx="3.5" ry="8"/></svg></span><span>Network</span></button>
+    <button class="tab" data-tab="reports" data-roles="guard,resident,security_coordinator,admin"><span class="ticon"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 10.5v3L14 18V6L3.5 10.5z"/><path d="M16 9.5a4.5 4.5 0 0 1 0 5"/><path d="M6.5 14.8 7.5 19h2l-.8-4.5"/></svg></span><span>Reports</span></button>
+    <button class="tab" data-tab="network" data-roles="resident,security_coordinator"><span class="ticon"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M4 12h16"/><ellipse cx="12" cy="12" rx="3.5" ry="8"/></svg></span><span>Network</span></button>
     <button class="tab" data-tab="settings" data-roles="guard,resident,admin"><span class="ticon"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8.5" r="3.5"/><path d="M5 19.5c1.5-3.5 4-5 7-5s5.5 1.5 7 5"/></svg></span><span>Profile</span></button>
   </nav>
 </div>
