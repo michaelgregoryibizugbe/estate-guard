@@ -15,6 +15,42 @@ function esc(s) {
     .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 }
+var ICON_PATHS = {
+  alert: '<path d="M12 3 2.5 20h19L12 3Z"/><path d="M12 9v5"/><path d="M12 17.5v.1"/>',
+  attach: '<path d="m8 12 6-6a3 3 0 0 1 4 4l-8 8a5 5 0 0 1-7-7l8-8"/>',
+  bell: '<path d="M6 16v-5a6 6 0 0 1 12 0v5l1.5 2.5h-15L6 16Z"/><path d="M10 20.5a2 2 0 0 0 4 0"/>',
+  camera: '<path d="M4 7h3l1.5-2h7L17 7h3v12H4V7Z"/><circle cx="12" cy="13" r="3.5"/>',
+  check: '<path d="m5 12 4 4L19 6"/>',
+  chat: '<path d="M4 5h16v11H9l-5 4V5Z"/><path d="M8 9h8M8 12h5"/>',
+  clock: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3 2"/>',
+  close: '<path d="m6 6 12 12M18 6 6 18"/>',
+  dot: '<circle cx="12" cy="12" r="3"/>',
+  draft: '<path d="M6 3h9l4 4v14H6V3Z"/><path d="M14 3v5h5M9 12h7M9 16h7"/>',
+  flame: '<path d="M13 3c1 4-3 5-3 8 0 1.5 1 2 2 2 2 0 3-2 3-4 3 3 4 5 4 7a7 7 0 0 1-14 0c0-5 5-7 8-13Z"/>',
+  globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/>',
+  image: '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8" cy="9" r="1.5"/><path d="m4 17 5-5 4 4 3-3 5 5"/>',
+  id: '<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="8" cy="11" r="2"/><path d="M5 16c1-2 5-2 6 0M13 10h5M13 14h5"/>',
+  mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3M8 21h8"/>',
+  pin: '<path d="M12 21s-6-5.2-6-10a6 6 0 0 1 12 0c0 4.8-6 10-6 10Z"/><circle cx="12" cy="11" r="2"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  route: '<circle cx="6" cy="18" r="2"/><circle cx="18" cy="6" r="2"/><path d="M8 18h3a3 3 0 0 0 3-3V9a3 3 0 0 1 3-3"/>',
+  search: '<circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/>',
+  settings: '<circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1"/>',
+  share: '<circle cx="18" cy="5" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="19" r="2.5"/><path d="m8.2 10.8 7.6-4.5M8.2 13.2l7.6 4.5"/>',
+  shield: '<path d="M12 3 20 6v5c0 5-3.5 8.5-8 10-4.5-1.5-8-5-8-10V6l8-3Z"/><path d="m8.5 12 2.2 2.2 4.8-5"/>',
+  star: '<path d="m12 3 2.7 5.5 6 .9-4.4 4.3 1 6-5.3-2.8-5.3 2.8 1-6-4.4-4.3 6-.9L12 3Z"/>',
+  users: '<circle cx="9" cy="8" r="3"/><path d="M3 20c1-4 3-6 6-6s5 2 6 6M16 5a3 3 0 0 1 0 6M17 14c2 1 3 3 4 6"/>',
+  video: '<rect x="3" y="6" width="13" height="12" rx="2"/><path d="m16 10 5-3v10l-5-3"/>',
+  walk: '<circle cx="13" cy="4" r="2"/><path d="m10 21 2-6-3-3 2-5 4 3 3 1M12 15l4 6M9 12l-4 3"/>'
+};
+function iconSvg(name) {
+  return '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (ICON_PATHS[name] || ICON_PATHS.dot) + '</svg>';
+}
+function iconEl(name, cls) {
+  var e = el('span', cls);
+  e.innerHTML = iconSvg(name);
+  return e;
+}
 function uid() {
   return 'id-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8);
 }
@@ -49,8 +85,13 @@ function toast(msg, isErr) {
   toast._h = setTimeout(function () { t.className = 'toast hidden'; }, 2600);
 }
 function showModal(title, bodyEl) {
+  var preferences = title === 'App preferences';
   $('modalTitle').textContent = title;
-  $('modalClose').textContent = title === 'App preferences' ? 'Done' : 'Close';
+  $('modalTitle').className = preferences ? 'preferences-title' : '';
+  var closeButton = $('modalClose');
+  closeButton.textContent = preferences ? '×' : 'Close';
+  closeButton.className = preferences ? 'btn modal-x' : 'btn primary';
+  closeButton.setAttribute('aria-label', preferences ? 'Close preferences' : 'Close');
   var b = $('modalBody');
   b.innerHTML = '';
   b.appendChild(bodyEl);
@@ -163,6 +204,7 @@ function seedState() {
     notices: [],
     demoSeeded: false
   };
+  ensureCoreArrays(s);
   return s;
 }
 
@@ -195,34 +237,64 @@ var DEFAULT_PREFS = {
 };
 
 function ensureCoreArrays(s) {
+  if (!s || typeof s !== 'object') return s;
   ['scans', 'alarms', 'messages', 'users', 'areaAlerts', 'dutyLog', 'groups', 'reports',
-   'liveShares', 'checkins', 'checkinBlocks'].forEach(function (k) {
+   'liveShares', 'checkins', 'checkinBlocks', 'checkpoints', 'rules', 'notices', 'drafts',
+   'followTags', 'mapNews', 'rootAdmins', 'tombstones', 'auditLog', 'errors'].forEach(function (k) {
     if (!Array.isArray(s[k])) s[k] = [];
   });
+  ['users', 'groups', 'reports', 'checkins', 'liveShares', 'scans', 'alarms', 'messages'].forEach(function (k) {
+    s[k] = s[k].filter(function (x) { return x && typeof x === 'object'; });
+  });
+  if (s.session === undefined) s.session = null;
+  if (typeof s.version !== 'number') s.version = SCHEMA_VERSION;
   if (!s.sosContacts || typeof s.sosContacts !== 'object') s.sosContacts = {};
-  if (!Array.isArray(s.mapNews)) s.mapNews = [];
-  if (!Array.isArray(s.drafts)) s.drafts = [];
-  if (!Array.isArray(s.followTags)) s.followTags = [];
+  Object.keys(s.sosContacts).forEach(function (email) {
+    if (!Array.isArray(s.sosContacts[email])) s.sosContacts[email] = [];
+  });
   if (!s.dutyStatus || typeof s.dutyStatus !== 'object') s.dutyStatus = {};
-  if (!Array.isArray(s.rootAdmins)) s.rootAdmins = [];
-  if (!Array.isArray(s.tombstones)) s.tombstones = [];
-  if (!Array.isArray(s.auditLog)) s.auditLog = [];
   if (s.guardCode === undefined) s.guardCode = null;
-  if (!Array.isArray(s.errors)) s.errors = [];
   if (s.disclosureTs === undefined) s.disclosureTs = null;
-  if (Array.isArray(s.liveShares)) {
-    var now0 = Date.now();
-    s.liveShares = s.liveShares.filter(function (ls) { return !ls.until || ls.until > now0; });
-    s.liveShares.forEach(function (ls) { if (Array.isArray(ls.path) && ls.path.length > 120) ls.path = ls.path.slice(-120); });
-  }
+  var now0 = Date.now();
+  s.liveShares = s.liveShares.filter(function (ls) { return !ls.until || ls.until > now0; });
+  s.liveShares.forEach(function (ls) {
+    if (!Array.isArray(ls.path)) ls.path = [];
+    if (ls.path.length > 120) ls.path = ls.path.slice(-120);
+    if (!ls.audience || typeof ls.audience !== 'object') ls.audience = { type: 'estate', label: 'Whole estate' };
+  });
   if (s.alertsSeen && typeof s.alertsSeen === 'object') {
     Object.keys(s.alertsSeen).forEach(function (k) {
-      if (Array.isArray(s.alertsSeen[k]) && s.alertsSeen[k].length > 300) s.alertsSeen[k] = s.alertsSeen[k].slice(-300);
+      if (!Array.isArray(s.alertsSeen[k])) s.alertsSeen[k] = [];
+      if (s.alertsSeen[k].length > 300) s.alertsSeen[k] = s.alertsSeen[k].slice(-300);
     });
   }
-  (s.users || []).forEach(function (u) { if (!Array.isArray(u.tags)) u.tags = []; });
+  s.users.forEach(function (u) {
+    if (!Array.isArray(u.tags)) u.tags = [];
+    if (typeof u.email !== 'string') u.email = '';
+    if (typeof u.name !== 'string') u.name = u.email || 'Unknown';
+    if (typeof u.role !== 'string') u.role = 'resident';
+    if (u.active === undefined) u.active = true;
+    if (u.bioEnabled === undefined) u.bioEnabled = false;
+  });
+  s.groups.forEach(function (g) {
+    if (!Array.isArray(g.members)) g.members = [];
+    if (typeof g.code !== 'string') g.code = '';
+    if (typeof g.name !== 'string') g.name = 'Estate group';
+    if (typeof g.kind !== 'string') g.kind = 'circle';
+  });
+  s.reports.forEach(function (r) {
+    if (!Array.isArray(r.up)) r.up = [];
+    if (!Array.isArray(r.down)) r.down = [];
+    if (typeof r.text !== 'string') r.text = '';
+    if (typeof r.cat !== 'string') r.cat = 'Other';
+  });
+  s.checkins.forEach(function (ci) {
+    if (!ci.watchers || typeof ci.watchers !== 'object') ci.watchers = { type: 'circle', emails: [] };
+    if (!Array.isArray(ci.watchers.emails)) ci.watchers.emails = [];
+    if (!Array.isArray(ci.days)) ci.days = [];
+    if (!Array.isArray(ci.times)) ci.times = ci.time ? [ci.time] : [];
+  });
   if (!s.alertsSeen || typeof s.alertsSeen !== 'object') s.alertsSeen = {};
-  if (!Array.isArray(s.checkpoints)) s.checkpoints = [];
   if (typeof s.demoSeeded !== 'boolean') s.demoSeeded = false;
   if (typeof s.disclosureSeen !== 'boolean') s.disclosureSeen = false;
   if (!s.streak || typeof s.streak !== 'object') s.streak = { count: 0, lastDay: null };
@@ -236,8 +308,6 @@ function ensureCoreArrays(s) {
     if (s.prefs[k] === undefined) s.prefs[k] = DEFAULT_PREFS[k];
   });
   if (!s.rtAlerts || typeof s.rtAlerts !== 'object') s.rtAlerts = {};
-  if (!Array.isArray(s.rules)) s.rules = [];
-  if (!Array.isArray(s.notices)) s.notices = [];
 }
 
 var MIGRATIONS = {
@@ -1051,10 +1121,12 @@ function renderDash() {
     renderHomeSearch(c);
 
     var rep = el('div', 'card design-report-card');
-    rep.appendChild(el('h3', null, 'Report now'));
+    var repHead = el('div', 'row between design-report-head');
+    repHead.appendChild(el('h3', null, 'Report now'));
+    rep.appendChild(repHead);
     rep.appendChild(el('p', 'muted small', 'See something? Let your estate know.'));
     var streakRow = el('div', 'streak-row');
-    streakRow.appendChild(el('span', 'flame', ''));
+    streakRow.appendChild(iconEl('flame', 'flame'));
     var smid = el('div', null);
     smid.appendChild(el('div', 't1', state.streak.count > 0
       ? state.streak.count + '-day streak'
@@ -1063,7 +1135,7 @@ function renderDash() {
     streakRow.appendChild(smid);
     streakRow.appendChild(el('span', 'chev', '›'));
     streakRow.addEventListener('click', streakModal);
-    rep.appendChild(streakRow);
+    repHead.appendChild(streakRow);
     var big = el('button', 'report-big', '');
     big.appendChild(el('span', null, '＋'));
     big.appendChild(document.createTextNode('Start a report'));
@@ -1071,12 +1143,12 @@ function renderDash() {
     rep.appendChild(big);
     var sides = el('div', 'report-side');
     var cap = el('button', 'sidebtn', '');
-    cap.appendChild(el('span', null, ''));
+    cap.appendChild(iconEl('camera', ''));
     cap.appendChild(document.createTextNode('Capture incident'));
     cap.addEventListener('click', captureIncident);
     sides.appendChild(cap);
     var rev = el('button', 'sidebtn', '');
-    rev.appendChild(el('span', null, ''));
+    rev.appendChild(iconEl('search', ''));
     rev.appendChild(document.createTextNode('Review nearby'));
     rev.addEventListener('click', function () { switchTab('reports'); });
     sides.appendChild(rev);
@@ -1084,7 +1156,7 @@ function renderDash() {
     c.appendChild(rep);
 
     var amb = el('button', 'amb-row design-ambassador');
-    amb.appendChild(el('span', null, ''));
+    amb.appendChild(iconEl('star', ''));
     amb.appendChild(document.createTextNode(state.ambassador
       ? 'Gold Ambassador — thanks for keeping the estate safe'
       : 'Become an Ambassador'));
@@ -1092,36 +1164,36 @@ function renderDash() {
     amb.addEventListener('click', ambassadorModal);
     c.appendChild(amb);
 
-    var actsCard = el('div', 'card design-safety-card');
+    var actsCard = el('div', 'design-safety-card');
     var acts = el('div', 'actions-row');
     var walkBtn = el('button', 'action-btn', '');
-    walkBtn.appendChild(el('span', 'ico', ''));
+    walkBtn.appendChild(iconEl('walk', 'ico'));
     walkBtn.appendChild(document.createTextNode('Walk with me'));
     walkBtn.addEventListener('click', walkWithMeModal);
     acts.appendChild(walkBtn);
     var ciBtn = el('button', 'action-btn', '');
-    ciBtn.appendChild(el('span', 'ico', ''));
+    ciBtn.appendChild(iconEl('clock', 'ico'));
     ciBtn.appendChild(document.createTextNode('Check in'));
     ciBtn.addEventListener('click', openCheckinHub);
     acts.appendChild(ciBtn);
     var shareBtn = el('button', 'action-btn', '');
-    shareBtn.appendChild(el('span', 'ico', ''));
+    shareBtn.appendChild(iconEl('share', 'ico'));
     shareBtn.appendChild(document.createTextNode('Share live'));
     shareBtn.addEventListener('click', shareLiveModal);
     acts.appendChild(shareBtn);
     var acts2 = el('div', 'actions-row hidden');
     var circBtn = el('button', 'action-btn', '');
-    circBtn.appendChild(el('span', 'ico', ''));
+    circBtn.appendChild(iconEl('users', 'ico'));
     circBtn.appendChild(document.createTextNode('Circles'));
     circBtn.addEventListener('click', networkOnboard);
     acts2.appendChild(circBtn);
     var commBtn = el('button', 'action-btn', '');
-    commBtn.appendChild(el('span', 'ico', ''));
+    commBtn.appendChild(iconEl('users', 'ico'));
     commBtn.appendChild(document.createTextNode('Communities'));
     commBtn.addEventListener('click', networkOnboard);
     acts2.appendChild(commBtn);
     var idBtn = el('button', 'action-btn', '');
-    idBtn.appendChild(el('span', 'ico', ''));
+    idBtn.appendChild(iconEl('id', 'ico'));
     idBtn.appendChild(document.createTextNode('ID'));
     idBtn.addEventListener('click', idHubModal);
     acts2.appendChild(idBtn);
@@ -1144,7 +1216,7 @@ function renderDash() {
     renderLiveShareChips(actsCard);
     c.appendChild(actsCard);
 
-    var hl = el('div', 'card');
+    var hl = el('div', 'card legacy-home-highlights');
     hl.appendChild(el('h3', null, 'Top highlights picked for you'));
     renderHighlights(hl);
     c.appendChild(hl);
@@ -1183,7 +1255,7 @@ function renderDash() {
     renderRulesCard(c);
 
     if (u.role === 'guard') {
-      var duty = el('div', 'card');
+      var duty = el('div', 'card legacy-duty-card');
       duty.appendChild(el('h3', null, 'Duty status'));
       var on = isOnDuty(u.email);
       var kv = el('div', 'kv');
@@ -1210,7 +1282,7 @@ function renderDash() {
       todayScansFor(u.email).forEach(function (s) { myIds[s.cpId] = true; });
       var missed = CPS().filter(function (cp) { return cp.active !== false && !myIds[cp.id]; });
       if (missed.length) {
-      var mCard = el('div', 'card');
+      var mCard = el('div', 'card legacy-missed-card');
       mCard.appendChild(el('h3', null, 'Not yet checked in today ✓'));
         missed.forEach(function (cp) {
           var row = el('div', 'missed-item');
@@ -1223,7 +1295,7 @@ function renderDash() {
     }
   }
 
-  var feed = el('div', 'card');
+  var feed = el('div', 'card legacy-recent-activity');
   feed.appendChild(el('h3', null, 'Recent activity'));
   var items = state.scans.slice(-6).reverse();
   if (!items.length) {
@@ -1824,7 +1896,7 @@ function renderNetwork() {
   var segCard = el('div', 'card');
   var seg = el('div', 'seg');
   [['circle', 'Circles'], ['committee', 'Committees'], ['estate', 'Estates']].forEach(function (p) {
-    var b = el('button', 'segbtn' + (netKind === p[0] ? ' active' : null), p[1]);
+    var b = el('button', 'segbtn' + (netKind === p[0] ? ' active' : ''), p[1]);
     b.addEventListener('click', function () {
       netKind = p[0];
       netOpenGroup = null;
@@ -1879,7 +1951,7 @@ function renderNetwork() {
   }
   gs.forEach(function (g) {
     var item = el('div', 'group-item');
-    item.appendChild(el('div', 'net-ico', g.kind === 'circle' ? '' : g.kind === 'committee' ? '' : ''));
+    item.appendChild(iconEl(g.kind === 'circle' ? 'users' : g.kind === 'committee' ? 'shield' : 'globe', 'net-ico'));
     var m = el('div', 'scan-meta');
     m.appendChild(el('div', 'l1', g.name));
     m.appendChild(el('div', 'l2', g.members.length + ' member' + (g.members.length === 1 ? '' : 's') +
@@ -1943,7 +2015,7 @@ function renderGroupDetail(root) {
 
   var head = el('div', 'card');
   var hh = el('div', 'net-head');
-  hh.appendChild(el('div', 'net-ico', g.kind === 'circle' ? '' : g.kind === 'committee' ? '' : ''));
+  hh.appendChild(iconEl(g.kind === 'circle' ? 'users' : g.kind === 'committee' ? 'shield' : 'globe', 'net-ico'));
   var m = el('div', 'scan-meta');
   m.appendChild(el('div', 'l1', g.name));
   m.appendChild(el('div', 'l2', (g.kind === 'circle' ? 'Circle' : g.kind === 'committee' ? 'Committee' : 'Estate') + ' · ' + g.members.length + ' members'));
@@ -2005,7 +2077,7 @@ function renderGroupDetail(root) {
   root.appendChild(memCard);
 
   var chatEntry = el('button', 'design-chat-entry', '');
-  chatEntry.appendChild(el('span', 'design-chat-entry-icon', '✓'));
+  chatEntry.appendChild(iconEl('chat', 'design-chat-entry-icon'));
   chatEntry.appendChild(el('span', null, g.name + ' chat'));
   chatEntry.appendChild(el('span', 'chev', '›'));
   chatEntry.addEventListener('click', function () { chat.scrollIntoView({ behavior: 'smooth', block: 'start' }); });
@@ -2017,9 +2089,9 @@ function renderGroupDetail(root) {
   list.id = 'chatList';
   chat.appendChild(list);
   var tools = el('div', 'chat-tools');
-  var bA = el('button', 'tool', ''); bA.id = 'btnRecAudio';
-  var bV = el('button', 'tool', ''); bV.id = 'btnRecVideo';
-  var bF = el('button', 'tool', ''); bF.id = 'btnAttach';
+  var bA = el('button', 'tool', ''); bA.id = 'btnRecAudio'; bA.innerHTML = iconSvg('mic');
+  var bV = el('button', 'tool', ''); bV.id = 'btnRecVideo'; bV.innerHTML = iconSvg('video');
+  var bF = el('button', 'tool', ''); bF.id = 'btnAttach'; bF.innerHTML = iconSvg('attach');
   var fi = document.createElement('input');
   fi.type = 'file'; fi.className = 'hidden'; fi.id = 'fileInput';
   var ci = document.createElement('input');
@@ -2245,7 +2317,7 @@ function renderCircleMap(g) {
 /* ================= cloud store (Phase 0 - Firebase REST, zero native deps) ================= */
 var CLOUD_KEY = 'eg_cloud_auth_v1';
 var ESTATE_ID = 'harmony-haven';
-var SYNC_COLLS = ['users', 'scans', 'reports', 'messages', 'notices', 'rules', 'checkpoints', 'checkins', 'alarms', 'groups', 'areaAlerts', 'liveShares', 'checkinBlocks', 'dutyLog', 'tombstones', 'auditLog', 'errors'];
+var SYNC_COLLS = ['users', 'scans', 'reports', 'messages', 'notices', 'rules', 'checkpoints', 'checkins', 'alarms', 'groups', 'areaAlerts', 'liveShares', 'checkinBlocks', 'dutyLog', 'tombstones', 'auditLog', 'errors', 'sosContacts'];
 var cloudSyncing = false;
 
 function cloudCfg() { return (typeof window !== 'undefined' && window.EG_FIREBASE_CONFIG) || null; }
@@ -2377,7 +2449,7 @@ function cloudWipeAll() {
   var a = cloudAuth();
   if (!cfg || !a) return Promise.reject(new Error('Sign in first'));
   var names = [];
-  var cols = SYNC_COLLS.concat(['sosContacts']);
+  var cols = SYNC_COLLS;
   return Promise.all(cols.map(function (coll) {
     return cloudApi('https://firestore.googleapis.com/v1/' + collPath(cfg, coll) + '?pageSize=300', undefined, 'GET', a.idToken)
       .then(function (j) { (j.documents || []).forEach(function (d) { names.push(d.name); }); return 0; })
@@ -2524,6 +2596,7 @@ function cloudPullAll() {
   var cfg = cloudCfg();
   var a = cloudAuth();
   if (!cfg || !a) return Promise.reject(new Error('Sign in first'));
+  ensureCoreArrays(state);
   function pullColl(coll, token, acc) {
     return cloudApi('https://firestore.googleapis.com/v1/' + collPath(cfg, coll) +
       '?pageSize=300' + (token ? '&pageToken=' + encodeURIComponent(token) : ''), undefined, 'GET', a.idToken)
@@ -2607,6 +2680,7 @@ function cloudPullAll() {
         n += before - state[t.coll].length;
       }
     });
+    ensureCoreArrays(state);
     return n;
   });
 }
@@ -2639,6 +2713,7 @@ function cloudSyncNow() {
       var retriable = /401|UNAUTHENTICATED|Invalid authentication/i.test(e.message || '');
       if (!retriable) {
         cloudSyncing = false;
+        recordError('Cloud sync failed: ' + e.message, 'cloud', 0);
         toast('Cloud sync failed: ' + e.message, true);
         throw e;
       }
@@ -2655,6 +2730,7 @@ function cloudSyncNow() {
         });
       }).catch(function (e2) {
         cloudSyncing = false;
+        recordError('Cloud sync failed: ' + (e2.message || 'sign in again'), 'cloud', 0);
         toast('Cloud sync failed: ' + (e2.message || 'sign in again'), true);
         throw e2;
       });
@@ -3114,6 +3190,7 @@ function renderSettings() {
   var head = el('div', 'prof-head');
   head.appendChild(el('h2', 'prof-title', 'Profile & setup'));
   var gear = el('button', 'prof-gear', '');
+  gear.innerHTML = iconSvg('settings');
   gear.addEventListener('click', profileSetup);
   head.appendChild(gear);
   pb.appendChild(head);
@@ -3245,7 +3322,7 @@ function profileSetup() {
     body.appendChild(lbl);
     var segEl = el('div', 'seg');
     ['guard', 'resident', 'admin'].forEach(function (r) {
-      var b = el('button', 'segbtn' + (u.role === r ? ' active' : null), r);
+      var b = el('button', 'segbtn' + (u.role === r ? ' active' : ''), r);
       b.addEventListener('click', function () {
         u.role = r;
         save();
@@ -3314,7 +3391,7 @@ function profileSetup() {
     }
   } else {
     var hero = el('div', 'walk-hero');
-    hero.appendChild(el('div', 'walk-ico', ''));
+    hero.appendChild(iconEl('id', 'walk-ico'));
     hero.appendChild(el('h4', null, 'IDs & verification'));
     hero.appendChild(el('p', 'walk-sub', 'Show a QR or code for your circle or community. Verify someone in person before letting them in.'));
     body.appendChild(hero);
@@ -3342,6 +3419,7 @@ function rtAlertsModal() {
   var box = el('div');
   box.appendChild(el('h3', 'rt-title', 'Turn on real-time alerts'));
   var close = el('button', 'rt-close', '');
+  close.innerHTML = iconSvg('close');
   close.setAttribute('aria-label', 'Dismiss');
   close.addEventListener('click', function () {
     state.rtAlerts[u.email] = 'later';
@@ -3350,7 +3428,7 @@ function rtAlertsModal() {
   });
   box.appendChild(close);
   var prev = el('div', 'rt-preview');
-  var pin = el('div', 'rt-pin', '');
+  var pin = iconEl('bell', 'rt-pin');
   prev.appendChild(pin);
   var pill = el('div', 'rt-pill', 'Nearby alerts in real time');
   prev.appendChild(pill);
@@ -3666,7 +3744,7 @@ function rulesModal() {
   var u = currentUser();
   var box = el('div');
   var head = el('div', 'rules-head');
-  head.appendChild(el('div', 'rules-logo', ''));
+  head.appendChild(iconEl('shield', 'rules-logo'));
   var ht = el('div', null);
   ht.appendChild(el('div', 'rules-t', 'Harmony Haven'));
   ht.appendChild(el('div', 'rules-s', 'Estate, Orchid Rd · Lekki Penninsula II'));
@@ -3748,7 +3826,7 @@ function renderRulesCard(c) {
 function noticeCard(n, u) {
   var d = el('div', 'notice-card' + (n.active === false ? ' ended' : ''));
   var head = el('div', 'notice-head');
-  head.appendChild(el('span', 'notice-shield', ''));
+  head.appendChild(iconEl('shield', 'notice-shield'));
   head.appendChild(el('span', 'notice-official', 'OFFICIAL'));
   head.appendChild(el('span', 'notice-type', 'SECURITY NOTICE'));
   if (n.active === false) head.appendChild(el('span', 'chip', 'ENDED'));
@@ -4304,6 +4382,16 @@ var CAT_ICONS = {
   'Blocking Justice': ['k-dark', ''], 'Lost & found': ['k-teal', ''],
   'Other': ['k-blue', '']
 };
+function categoryIcon(kind) {
+  var icons = {
+    Suspicious: 'alert', Theft: 'alert', Assault: 'alert', Banditry: 'alert', Beating: 'alert',
+    Alcohol: 'alert', Noise: 'bell', Traffic: 'route', Vandalism: 'alert', Fire: 'flame',
+    'Civil unrest': 'users', Infrastructure: 'route', 'Blocking Justice': 'shield',
+    'Lost & found': 'search', Other: 'dot', critical: 'alert', warning: 'alert',
+    news: 'globe', welcome: 'shield'
+  };
+  return icons[kind] || 'dot';
+}
 
 function renderReportsNow(c) {
   var u = currentUser();
@@ -4408,12 +4496,12 @@ function incidentSheet() {
     box.appendChild(inp);
 
     var media = el('div', 'media-tiles');
-    [['', 'Take photo', function () { pickPhoto('image/*'); }],
-     ['', 'Record video', function () { pickPhoto('video/*'); }],
-     ['', 'Evidence gallery', function () { pickPhoto('image/*', true); }]
+    [['camera', 'Take photo', function () { pickPhoto('image/*'); }],
+     ['video', 'Record video', function () { pickPhoto('video/*'); }],
+     ['image', 'Evidence gallery', function () { pickPhoto('image/*', true); }]
     ].forEach(function (m) {
       var tile = el('button', 'media-tile', '');
-      tile.appendChild(el('span', 'mt-ico', m[0]));
+      tile.appendChild(iconEl(m[0], 'mt-ico'));
       tile.appendChild(el('span', 'mt-lbl', m[1]));
       tile.addEventListener('click', m[2]);
       media.appendChild(tile);
@@ -4432,7 +4520,7 @@ function incidentSheet() {
         shown++;
         var ic = CAT_ICONS[c] || ['k-blue', ''];
         var chip = el('button', 'cat-chip', '');
-        chip.appendChild(el('span', 'cc-ico ' + ic[0], ic[1]));
+        chip.appendChild(iconEl(categoryIcon(c), 'cc-ico ' + ic[0]));
         chip.appendChild(el('span', 'cc-lbl', c));
         chip.addEventListener('click', function () {
           reportModal(c);
@@ -4446,7 +4534,7 @@ function incidentSheet() {
     box.appendChild(el('h4', 'sheet-h', 'Your saved drafts'));
     if (!state.drafts.length) {
       box.appendChild(el('div', 'draft-empty', ''));
-      box.lastChild.appendChild(el('div', 'de-ico', ''));
+      box.lastChild.appendChild(iconEl('draft', 'de-ico'));
       box.lastChild.appendChild(el('div', 'de-t', 'No saved drafts yet'));
       box.lastChild.appendChild(el('div', 'de-s', 'Save a report as a draft to continue it here.'));
     } else {
@@ -4503,7 +4591,7 @@ function reportModal(prefCat, draftId) {
   chipRow.classList.add('on');
   chipRow.classList.add('single');
   var ic = CAT_ICONS[pick] || ['k-blue', ''];
-  chipRow.appendChild(el('span', 'cc-ico ' + ic[0], ic[1]));
+  chipRow.appendChild(iconEl(categoryIcon(pick), 'cc-ico ' + ic[0]));
   chipRow.appendChild(el('span', 'cc-lbl', pick));
   var chBtn = el('button', 'btn small ghost', 'Change type');
   chBtn.addEventListener('click', function () { incidentSheet(); });
@@ -4575,7 +4663,7 @@ function reportDetail(id) {
   var box = el('div');
   var head = el('div', 'rd-head');
   var ic = CAT_ICONS[r.cat] || ['k-blue', ''];
-  head.appendChild(el('div', 'hl-ico ' + ic[0], ic[1]));
+  head.appendChild(iconEl(categoryIcon(r.cat), 'hl-ico ' + ic[0]));
   var t = el('div', 'rd-tt');
   t.appendChild(el('h4', null, r.cat + ': ' + r.text.slice(0, 60)));
   t.appendChild(el('div', 'hl-addr', (r.dist || 'In estate') + ' \u00b7 ' + fmtAgo(r.ts)));
@@ -4624,7 +4712,7 @@ function hlIcon(kind) {
     Other: ['k-teal', ''], news: ['k-blue', ''], welcome: ['k-teal', '']
   };
   var m = CAT_ICONS[kind] || map[kind] || ['k-blue', ''];
-  return '<div class="hl-ico ' + m[0] + '">' + m[1] + '</div>';
+  return '<div class="hl-ico ' + m[0] + '">' + iconSvg(categoryIcon(kind)) + '</div>';
 }
 function hlCard(iconKind, title, body, addr, ago, score, onClick) {
   var d = el('div', 'hl-card');
@@ -4813,7 +4901,10 @@ function renderCiCreate(root) {
   function iconCard(icon, title, sub) {
     var c = el('div', 'icon-card');
     var row = el('div', 'ic-row');
-    row.appendChild(el('div', 'ic-badge', icon));
+    var badge = el('div', 'ic-badge');
+    if (ICON_PATHS[icon]) badge.innerHTML = iconSvg(icon);
+    else badge.textContent = icon;
+    row.appendChild(badge);
     var tt = el('div', 'ic-tt');
     tt.appendChild(el('div', 'ic-t', title));
     if (sub) tt.appendChild(el('div', 'ic-s', sub));
@@ -4829,7 +4920,7 @@ function renderCiCreate(root) {
   }
 
   /* --- who is this for --- */
-  var whoCard = iconCard('\u21c4', 'Who is this for?',
+  var whoCard = iconCard('users', 'Who is this for?',
     'Create a check-in for yourself, or request one from someone in your circle (they must accept).');
   var whoRow = chipRow(whoCard);
   var bMe = chip('For me', d.target === 'me');
@@ -4865,7 +4956,7 @@ function renderCiCreate(root) {
   root.appendChild(whoCard);
 
   /* --- alert who --- */
-  var alertCard = iconCard('', 'Alert who',
+  var alertCard = iconCard('bell', 'Alert who',
     'Whole circle, selected members, or SOS contacts. Watchers always get your location when you check in or if you miss.');
   var alertRow = chipRow(alertCard);
   var wBtns = {};
@@ -4887,7 +4978,7 @@ function renderCiCreate(root) {
       var circles = myCircles();
       if (!circles.length) {
         var hint = el('div', 'choose-row');
-        hint.appendChild(el('span', 'cr-ico', ''));
+        hint.appendChild(iconEl('users', 'cr-ico'));
         var hz = el('div', null);
         hz.appendChild(el('div', 'ic-t', 'No circle yet'));
         hz.appendChild(el('div', 'ic-s', 'Create one in Network — any circle member will see your check-ins.'));
@@ -4896,7 +4987,7 @@ function renderCiCreate(root) {
         return;
       }
       var pick = el('div', 'choose-row');
-      pick.appendChild(el('span', 'cr-ico', ''));
+      pick.appendChild(iconEl('users', 'cr-ico'));
       var pz = el('div', null);
       pz.appendChild(el('div', 'ic-t', 'Choose a circle'));
       var sel = document.createElement('select');
@@ -4947,7 +5038,7 @@ function renderCiCreate(root) {
   root.appendChild(alertCard);
 
   /* --- when should we ping you --- */
-  var whenCard = iconCard('', 'When should we ping you?', 'Weekdays and one or more times');
+  var whenCard = iconCard('clock', 'When should we ping you?', 'Weekdays and one or more times');
   var whenRow = chipRow(whenCard);
   var wdBtn = chip('Weekdays & times', d.mode === 'daily');
   var ivBtn = chip('Every interval', d.mode === 'once');
@@ -4979,7 +5070,7 @@ function renderCiCreate(root) {
     }
     d.times.forEach(function (tm, ix) {
       var tRow = el('div', 'time-chip');
-      tRow.appendChild(el('span', 'tc-ico', ''));
+      tRow.appendChild(iconEl('clock', 'tc-ico'));
       var t = document.createElement('input');
       t.type = 'time';
       t.value = tm;
@@ -5022,7 +5113,7 @@ function renderCiCreate(root) {
   root.appendChild(whenCard);
 
   /* --- grace window --- */
-  var graceCard = iconCard('\u23f3', 'Grace window',
+  var graceCard = iconCard('clock', 'Grace window',
     'You have this long to respond after a check-in is due');
   var graceRow = chipRow(graceCard);
   [5, 10, 15, 30, 45, 60, 90, 120].forEach(function (g) {
@@ -5038,7 +5129,7 @@ function renderCiCreate(root) {
   root.appendChild(graceCard);
 
   /* --- place optional --- */
-  var placeCard = iconCard('', 'Place (optional)',
+  var placeCard = iconCard('pin', 'Place (optional)',
     'Optional gate: verify you\u2019re at a saved place when you respond. Location sharing to your audience is separate and always on.');
   var sp = document.createElement('input');
   sp.type = 'text';
@@ -5060,7 +5151,7 @@ function renderCiCreate(root) {
   root.appendChild(placeCard);
 
   /* --- when it's due --- */
-  var dueCard = iconCard('\u25c9', 'When it\u2019s due',
+  var dueCard = iconCard('check', 'When it\u2019s due',
     'Pick a saved place above to enable confirm-when-at-place. Watchers still get your location on check-in or miss.');
   var dueRow = chipRow(dueCard);
   var askBtn = chip('Ask me', d.dueMode !== 'atplace');
@@ -5075,7 +5166,7 @@ function renderCiCreate(root) {
   root.appendChild(dueCard);
 
   /* --- verification --- */
-  var verCard = iconCard('', 'Verification', 'Optional shared phrases (comma-separated)');
+  var verCard = iconCard('shield', 'Verification', 'Optional shared phrases (comma-separated)');
   var cw = document.createElement('input');
   cw.type = 'text';
   cw.placeholder = 'e.g. blue door, all good';
@@ -5136,7 +5227,7 @@ function renderCiMine(root) {
     .sort(function (a, b) { return b.created - a.created; });
   if (!mine.length) {
     var em = el('div', 'ci-empty');
-    em.appendChild(el('div', 'e-ico', ''));
+    em.appendChild(iconEl('check', 'e-ico'));
     em.appendChild(el('div', 'e-t', 'Nothing for you to confirm yet'));
     em.appendChild(el('div', 'e-s', 'Mine is for check-ins you respond to. Create one for yourself, or accept an invite when someone asks you to check in.'));
     var cta = el('button', 'btn primary e-cta', 'Create a check-in');
@@ -5452,20 +5543,24 @@ function showMySos() {
 var searchQ = '';
 
 function renderHomeSearch(c) {
-  var row = el('div', 'search-row');
+  var row = el('div', 'search-row legacy-home-search');
   var inp = document.createElement('input');
   inp.type = 'text';
   inp.placeholder = 'Search crime, location, #hashtag…';
   inp.value = searchQ;
+  function refreshSearch() {
+    if (currentTab === 'reports') renderReportsTab();
+    else renderDash();
+  }
   var cancel = el('button', 'cancel', 'Cancel');
   cancel.addEventListener('click', function () {
     searchQ = '';
     inp.value = '';
-    renderDash();
+    refreshSearch();
   });
   inp.addEventListener('input', function () {
     searchQ = inp.value;
-    renderDash();
+    refreshSearch();
   });
   row.appendChild(inp);
   row.appendChild(cancel);
@@ -5475,7 +5570,7 @@ function renderHomeSearch(c) {
 
 function renderSearchResults(c) {
   var q = searchQ.trim().toLowerCase();
-  var card = el('div', 'card');
+  var card = el('div', 'card legacy-home-search');
   card.appendChild(el('h3', null, 'Results for \u201c' + searchQ.trim() + '\u201d'));
   var n = 0;
   state.reports.forEach(function (r) {
@@ -5563,7 +5658,7 @@ function walkWithMeModal() {
   var box = el('div');
 
   var hero = el('div', 'walk-hero');
-  hero.appendChild(el('div', 'walk-ico', ''));
+  hero.appendChild(iconEl('route', 'walk-ico'));
   hero.appendChild(el('h4', null, 'Share a live walk'));
   hero.appendChild(el('p', 'walk-sub', 'Pick a destination, choose who can watch, and they follow your route until you arrive safely.'));
   box.appendChild(hero);
@@ -5596,7 +5691,7 @@ function walkWithMeModal() {
   [['End the walk anytime; history stays on your Walk With Me hub'],
    ['Watchers are notified immediately if you trigger SOS.']].forEach(function (item) {
     var row = el('div', 'wl-check');
-    row.appendChild(el('span', 'wl-ck', ''));
+    row.appendChild(iconEl('check', 'wl-ck'));
     row.appendChild(el('span', null, item[0]));
     list.appendChild(row);
   });
@@ -5654,6 +5749,7 @@ function renderReportsTab() {
   var u = currentUser();
   var root = $('reportsRoot');
   root.innerHTML = '';
+  renderHomeSearch(root);
 
   var createCard = el('div', 'card');
   createCard.appendChild(el('h3', null, 'Report now'));
@@ -5665,11 +5761,11 @@ function renderReportsTab() {
   createCard.appendChild(big);
   var sides = el('div', 'report-side');
   var cap = el('button', 'sidebtn', '');
-  cap.appendChild(el('span', null, ''));
+  cap.appendChild(iconEl('camera', ''));
   cap.appendChild(document.createTextNode('Capture incident'));
   cap.addEventListener('click', captureIncident);
   var rev = el('button', 'sidebtn', '');
-  rev.appendChild(el('span', null, ''));
+  rev.appendChild(iconEl('search', ''));
   rev.appendChild(document.createTextNode('Review nearby'));
   rev.addEventListener('click', function () { reportsView = 'map'; renderReportsTab(); });
   sides.appendChild(cap);
@@ -5742,7 +5838,7 @@ function renderReportsTab() {
       var ic = CAT_ICONS[r.cat] || ['k-blue', ''];
       var card = el('div', 'mf-card');
       var head = el('div', 'rd-head');
-      head.appendChild(el('div', 'hl-ico ' + ic[0], ic[1]));
+      head.appendChild(iconEl(categoryIcon(r.cat), 'hl-ico ' + ic[0]));
       var t = el('div', 'rd-tt');
       t.appendChild(el('h5', null, r.cat + ' \u2014 ' + r.text.slice(0, 56)));
       t.appendChild(el('div', 'hl-addr', (r.dist || 'In estate') + ' \u00b7 ' + fmtAgo(r.ts)));
@@ -5799,7 +5895,7 @@ function computeIndexData(scope) {
       var w = 1 + Math.max(0, r.up.length - r.down.length);
       if (r.ts >= dayAgo) {
         score += w;
-        addMover(r.cat, r.cat, (CAT_ICONS[r.cat] || ['k-blue', ''])[1], w);
+        addMover(r.cat, r.cat, categoryIcon(r.cat), w);
         indexBucket(buckets, r.ts);
       } else if (r.ts >= dayAgo - 86400000) {
         prevScore += w;
@@ -5809,7 +5905,7 @@ function computeIndexData(scope) {
       var w = a.sev === 'critical' ? 3 : 1;
       if (a.ts >= dayAgo) {
         score += w;
-        addMover('Advisories', 'Estate advisories', '', w);
+        addMover('Advisories', 'Estate advisories', 'bell', w);
         indexBucket(buckets, a.ts);
       } else if (a.ts >= dayAgo - 86400000) {
         prevScore += w;
@@ -5820,7 +5916,7 @@ function computeIndexData(scope) {
       var w = a.ack ? 1 : 3;
       if (a.ts >= dayAgo) {
         score += w;
-        addMover(a.ack ? 'Acked alarms' : 'Open alarms', a.ack ? 'Acknowledged alarms' : 'Open alarms', '', w);
+        addMover(a.ack ? 'Acked alarms' : 'Open alarms', a.ack ? 'Acknowledged alarms' : 'Open alarms', 'alert', w);
         indexBucket(buckets, a.ts);
       } else if (a.ts >= dayAgo - 86400000) {
         prevScore += w;
@@ -5838,7 +5934,7 @@ function computeIndexData(scope) {
     state.mapNews.forEach(function (n) {
       if (n.ts >= dayAgo) {
         score += 1;
-        addMover(n.src, n.src, '', 1);
+        addMover(n.src, n.src, 'globe', 1);
         indexBucket(buckets, n.ts);
       } else if (n.ts >= dayAgo - 86400000) {
         prevScore += 1;
@@ -5906,7 +6002,7 @@ function indexMoversHtml(d) {
     var row = el('div', 'mover');
     var top = el('div', 'mover-top');
     var left = el('div', 'mover-left');
-    left.appendChild(el('div', 'hl-ico k-dark', m.icon));
+    left.appendChild(iconEl(m.icon, 'hl-ico k-dark'));
     var tt = el('div', 'mover-tt');
     tt.appendChild(el('div', 'mover-name', m.label));
     tt.appendChild(el('div', 'mover-count', m.count + ' report' + (m.count === 1 ? '' : 's')));
@@ -6127,7 +6223,7 @@ var onbNetTab = 'communities';
 function networkOnboard() {
   var box = el('div');
   var hero = el('div', 'walk-hero');
-  hero.appendChild(el('div', 'walk-ico', ''));
+  hero.appendChild(iconEl('users', 'walk-ico'));
   hero.appendChild(el('p', 'walk-sub', 'Your Circles, Communities, and Estates in one place. Switch tabs to join or create groups, see who is live, and open hubs for safety and updates.'));
   box.appendChild(hero);
 
@@ -6156,7 +6252,7 @@ function networkOnboard() {
     var kind = onbNetTab === 'circles' ? 'circle' : (onbNetTab === 'communities' ? 'committee' : 'estate');
     var g = myGroups(kind)[0];
     var row = el('div', 'grp-row');
-    row.appendChild(el('div', 'hl-ico k-dark', kind === 'circle' ? '' : (kind === 'committee' ? '' : '')));
+    row.appendChild(iconEl(kind === 'circle' ? 'users' : kind === 'committee' ? 'shield' : 'globe', 'hl-ico k-dark'));
     var tt = el('div', 'grp-tt');
     tt.appendChild(el('div', 'grp-name', g ? g.name : (kind === 'circle' ? 'Family Circle' : (kind === 'committee' ? 'Neighborhood Watch' : 'Palm Grove Estate'))));
     tt.appendChild(el('div', 'ic-s', kind === 'circle' ? 'Live location shared with family' :
@@ -6188,7 +6284,7 @@ function networkOnboard() {
    ['Communities for orgs, groups, and neighborhoods'],
    ['Estates for Estate CDAs and housing estates (join with a code)']].forEach(function (item) {
     var row = el('div', 'wl-check');
-    row.appendChild(el('span', 'wl-ck', ''));
+    row.appendChild(iconEl('check', 'wl-ck'));
     row.appendChild(el('span', null, item[0]));
     list.appendChild(row);
   });
@@ -6207,7 +6303,7 @@ function networkOnboard() {
 function reportsOnboard() {
   var box = el('div');
   var hero = el('div', 'walk-hero');
-  hero.appendChild(el('div', 'walk-ico', '\uff0b'));
+  hero.appendChild(iconEl('search', 'walk-ico'));
   hero.appendChild(el('h4', null, 'What are Reports?'));
   hero.appendChild(el('p', 'walk-sub', 'Browse alerts in a list, follow hashtags you care about, and create a report when something happens.'));
   box.appendChild(hero);
@@ -6228,9 +6324,9 @@ function reportsOnboard() {
   var what = el('div', 'icon-card');
   what.appendChild(el('div', 'ic-t', 'What happened?'));
   var tiles = el('div', 'media-tiles');
-  [['', 'Traffic'], ['', 'Theft'], ['', 'Fire']].forEach(function (t) {
+  [['route', 'Traffic'], ['alert', 'Theft'], ['flame', 'Fire']].forEach(function (t) {
     var tile = el('button', 'media-tile', '');
-    tile.appendChild(el('span', 'mt-ico round', t[0]));
+    tile.appendChild(iconEl(t[0], 'mt-ico round'));
     tile.appendChild(el('span', 'mt-lbl', t[1]));
     tiles.appendChild(tile);
   });
@@ -6246,7 +6342,7 @@ function reportsOnboard() {
 
   var alertCard = el('div', 'icon-card');
   var aRow = el('div', 'grp-row');
-  aRow.appendChild(el('div', 'hl-ico k-red', ''));
+  aRow.appendChild(iconEl('alert', 'hl-ico k-red'));
   var att = el('div', 'grp-tt');
   att.appendChild(el('div', 'grp-name', 'Theft'));
   att.appendChild(el('div', 'ic-s', 'Ikeja \u00b7 1hr ago'));
@@ -6268,7 +6364,7 @@ function reportsOnboard() {
    ['Open any alert for details and updates'],
    ['Create a report from the + action']].forEach(function (item) {
     var row = el('div', 'wl-check');
-    row.appendChild(el('span', 'wl-ck', ''));
+    row.appendChild(iconEl('check', 'wl-ck'));
     row.appendChild(el('span', null, item[0]));
     list.appendChild(row);
   });
@@ -6287,7 +6383,7 @@ function idHubModal() {
   var box = el('div', 'design-id-hub');
   var u = currentUser();
   var hero = el('div', 'walk-hero');
-  hero.appendChild(el('div', 'walk-ico', ''));
+  hero.appendChild(iconEl('id', 'walk-ico'));
   hero.appendChild(el('h4', null, 'IDs & verification'));
   hero.appendChild(el('p', 'walk-sub', 'Show a QR or code for your circle or community. Verify someone in person before letting them in.'));
   box.appendChild(hero);
@@ -6333,7 +6429,7 @@ function idHubModal() {
    ['Scan a QR or enter a code to verify someone'],
    ['Each group has its own display ID and approval rules']].forEach(function (item) {
     var row = el('div', 'wl-check');
-    row.appendChild(el('span', 'wl-ck', ''));
+    row.appendChild(iconEl('check', 'wl-ck'));
     row.appendChild(el('span', null, item[0]));
     list.appendChild(row);
   });
@@ -6359,7 +6455,7 @@ function myIdsModal() {
   mine.forEach(function (g) {
     var row = el('div', 'icon-card');
     var r = el('div', 'grp-row');
-    r.appendChild(el('div', 'hl-ico k-dark', g.kind === 'circle' ? '' : (g.kind === 'committee' ? '' : '')));
+    r.appendChild(iconEl(g.kind === 'circle' ? 'users' : g.kind === 'committee' ? 'shield' : 'id', 'hl-ico k-dark'));
     var tt = el('div', 'grp-tt');
     tt.appendChild(el('div', 'grp-name', g.name));
     tt.appendChild(el('div', 'ic-s', groupDisplayId(g) + ' \u00b7 code ' + g.code));
@@ -6423,22 +6519,32 @@ function checkForcedUpdate() {
 }
 setTimeout(checkForcedUpdate, 2500);
 
-loadState();
+function recordError(message, source, line) {
+  if (!state) return;
+  if (!Array.isArray(state.errors)) state.errors = [];
+  state.errors.push({ id: uid(), msg: String(message || 'unknown').slice(0, 300),
+    src: String(source || '').slice(-80), line: line || 0, ts: Date.now() });
+  if (state.errors.length > 50) state.errors = state.errors.slice(-50);
+  save();
+}
 var lastErrMsg = '', lastErrAt = 0;
-window.addEventListener('error', function (e) {
-  var m = e.message || 'unknown';
+function reportRuntimeError(message, source, line) {
+  var m = String(message || 'unknown');
   var now = Date.now();
   if (m === lastErrMsg && now - lastErrAt < 3000) return;
-  lastErrMsg = m; lastErrAt = now;
-  try {
-    state.errors = state.errors || [];
-    state.errors.push({ id: uid(), msg: String(m).slice(0, 300), src: String(e.filename || '').slice(-80),
-      line: e.lineno || 0, ts: now });
-    if (state.errors.length > 50) state.errors = state.errors.slice(-50);
-    save();
-  } catch (err) {}
+  lastErrMsg = m;
+  lastErrAt = now;
+  try { recordError(m, source, line); } catch (err) {}
   toast('Error: ' + m, true);
+}
+window.addEventListener('error', function (e) {
+  reportRuntimeError(e.message, e.filename, e.lineno);
 });
+window.addEventListener('unhandledrejection', function (e) {
+  var reason = e.reason;
+  reportRuntimeError(reason && reason.message ? reason.message : reason, 'promise', 0);
+});
+loadState();
 if (state.session) {
   enterApp();
 } else {
