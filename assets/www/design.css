@@ -248,7 +248,8 @@ button, input, select, textarea {
   color: var(--text);
 }
 
-input[type="text"], input[type="email"], input[type="password"], textarea, select {
+input[type="text"], input[type="email"], input[type="password"], input[type="number"],
+input[type="time"], input[type="datetime-local"], textarea, select {
   background: var(--card2);
   border: 1px solid var(--line);
   border-radius: 12px;
@@ -1694,4 +1695,320 @@ input:focus, textarea:focus, select:focus {
   background: #FFDAD6;
   border: 1px solid #FFDAD6;
   color: #93000A;
+}
+
+input[type="checkbox"] {
+  accent-color: var(--yellow);
+}
+
+button {
+  cursor: pointer;
+}
+
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+a:focus-visible {
+  outline: 3px solid rgba(66, 36, 13, 0.28);
+  outline-offset: 2px;
+}
+
+.time-chip input[type="time"],
+.time-chip input[type="number"] {
+  flex: 1;
+  width: auto;
+  min-width: 0;
+  padding: 8px 0;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.day-pills input[type="datetime-local"] {
+  width: 100%;
+}
+
+.design-profile-setup,
+.design-hub-panel,
+.idx-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.design-hub-panel.hidden {
+  display: none;
+}
+
+.sharechips {
+  margin-top: 8px;
+}
+
+.sel {
+  width: 100%;
+}
+
+.view,
+.chat-list {
+  scroll-behavior: smooth;
+}
+
+#dashContent > *,
+#viewPatrol > .card,
+#viewHistory > .card,
+#viewNetwork > *,
+#viewReports > *,
+#viewSettings > * {
+  animation: egScreenIn 0.42s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+#dashContent > *:nth-child(2),
+#viewPatrol > .card:nth-child(2),
+#viewHistory > .card:nth-child(2),
+#viewNetwork > *:nth-child(2),
+#viewReports > *:nth-child(2),
+#viewSettings > *:nth-child(2) {
+  animation-delay: 45ms;
+}
+
+#dashContent > *:nth-child(3),
+#viewPatrol > .card:nth-child(3),
+#viewHistory > .card:nth-child(3),
+#viewNetwork > *:nth-child(3),
+#viewReports > *:nth-child(3),
+#viewSettings > *:nth-child(3) {
+  animation-delay: 90ms;
+}
+
+#dashContent > *:nth-child(4),
+#viewPatrol > .card:nth-child(4),
+#viewHistory > .card:nth-child(4),
+#viewNetwork > *:nth-child(4),
+#viewReports > *:nth-child(4),
+#viewSettings > *:nth-child(4) {
+  animation-delay: 135ms;
+}
+
+.card,
+.action-btn,
+.report-item,
+.notice-card,
+.area-alert,
+.group-item,
+.memrow,
+.msg {
+  transition: transform 0.22s ease, box-shadow 0.22s ease, background-color 0.22s ease, border-color 0.22s ease;
+}
+
+.btn,
+.tab,
+.segbtn,
+.big-chip,
+.day-pill2,
+.cat,
+.prof-pill,
+.setup-tab,
+.subtab {
+  transition: transform 0.18s ease, background-color 0.18s ease, color 0.18s ease, box-shadow 0.18s ease;
+}
+
+.modal-card {
+  animation: egModalIn 0.3s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.tab.active .ticon {
+  animation: egTabPop 0.35s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.action-btn .ico,
+.net-ico,
+.walk-ico,
+.hl-ico {
+  transition: transform 0.22s ease;
+}
+
+.sos-fab {
+  animation: egSosBreath 2.8s ease-in-out infinite;
+}
+
+@media (hover: hover) {
+  .btn:hover,
+  .action-btn:hover,
+  .report-item:hover,
+  .notice-card:hover,
+  .area-alert:hover,
+  .group-item:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 8px 20px rgba(66, 36, 13, 0.1);
+  }
+
+  .action-btn:hover .ico,
+  .net-ico:hover,
+  .walk-ico:hover,
+  .hl-ico:hover {
+    transform: rotate(-4deg) scale(1.06);
+  }
+}
+
+.btn:active,
+.action-btn:active,
+.tab:active,
+.segbtn:active,
+.big-chip:active,
+.day-pill2:active,
+.cat:active {
+  transform: scale(0.97);
+}
+
+@keyframes egScreenIn {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.99);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes egModalIn {
+  from {
+    opacity: 0;
+    transform: translateY(18px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes egTabPop {
+  from {
+    opacity: 0.55;
+    transform: translateY(4px) scale(0.85);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes egSosBreath {
+  0%, 100% {
+    box-shadow: 0 6px 16px rgba(186, 26, 26, 0.25);
+    transform: translateY(0);
+  }
+  50% {
+    box-shadow: 0 8px 22px rgba(186, 26, 26, 0.34);
+    transform: translateY(-2px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+#appScreen #dashContent > .legacy-home-search,
+#appScreen #dashContent > .legacy-home-highlights,
+#appScreen #dashContent > .legacy-recent-activity,
+#appScreen #dashContent > .legacy-duty-card,
+#appScreen #dashContent > .legacy-missed-card {
+  display: none;
+}
+
+#appScreen[data-user-role="resident"] #dashContent > .design-safety-card {
+  margin: 0 !important;
+  padding: 44px 0 0 !important;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+}
+
+#appScreen[data-user-role="resident"] #dashContent > .design-safety-card::before {
+  top: 0;
+  left: 0;
+}
+
+#appScreen[data-user-role="resident"] #dashContent > .design-safety-card::after {
+  top: 5px;
+  right: 0;
+}
+
+#appScreen[data-user-role="resident"] #dashContent > .design-safety-card .actions-row {
+  margin-top: 0;
+}
+
+.design-report-head {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.design-report-head h3 {
+  margin: 0;
+}
+
+.design-report-card .design-report-head .streak-row {
+  margin: 0 0 0 auto;
+  padding: 6px 8px;
+  background: transparent;
+}
+
+.design-report-card .design-report-head .streak-row .t2,
+.design-report-card .design-report-head .streak-row .chev {
+  display: none;
+}
+
+.design-report-card .design-report-head .streak-row .flame {
+  display: inline-flex;
+  width: 18px;
+  height: 18px;
+}
+
+.action-btn .ico svg,
+.net-ico svg,
+.walk-ico svg,
+.hl-ico svg,
+.cc-ico svg,
+.ic-badge svg,
+.rules-logo svg,
+.notice-shield svg,
+.rt-pin svg,
+.mt-ico svg,
+.de-ico svg,
+.cr-ico svg,
+.tc-ico svg,
+.e-ico svg,
+.tr-ico svg,
+.flame svg {
+  width: 20px;
+  height: 20px;
+}
+
+#modalClose.modal-x {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  margin: 0;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: var(--card2);
+  color: var(--text);
+  font-size: 22px;
+  line-height: 1;
+}
+
+#modalTitle.preferences-title {
+  padding-right: 44px;
 }
