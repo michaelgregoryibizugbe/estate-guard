@@ -50,6 +50,7 @@ function toast(msg, isErr) {
 }
 function showModal(title, bodyEl) {
   $('modalTitle').textContent = title;
+  $('modalClose').textContent = title === 'App preferences' ? 'Done' : 'Close';
   var b = $('modalBody');
   b.innerHTML = '';
   b.appendChild(bodyEl);
@@ -1165,16 +1166,16 @@ function renderDash() {
     c.appendChild(stat);
   } else {
     var mine = todayScansFor(u.role === 'guard' ? u.email : null);
-    var card = el('div', 'card');
+    var card = el('div', 'card design-patrol-home-card');
     card.appendChild(el('h3', null, 'Today\u2019s patrol'));
-    var g2 = el('div', 'stat-grid');
+    var g2 = el('div', 'stat-grid design-stat-grid');
     g2.appendChild(statBox(String(mine.length), 'My snaps today'));
     g2.appendChild(statBox(String(todayScansFor(null).length), 'Estate total today'));
     var done = mine.filter(function (s) { return s.shift === shiftOf(); }).length;
     g2.appendChild(statBox(done + '/6', 'Route coverage'));
     g2.appendChild(statBox(String(alarms.length), 'Open alerts'));
     card.appendChild(g2);
-    var go = el('button', 'btn primary', 'Open patrol scanner');
+    var go = el('button', 'btn primary design-open-patrol', 'Open patrol scanner');
     go.addEventListener('click', function () { switchTab('patrol'); });
     card.appendChild(go);
     c.appendChild(card);
@@ -1815,6 +1816,7 @@ function askText(title, label, value, onOk) {
 
 function renderNetwork() {
   var root = $('netRoot');
+  root.classList.remove('design-group-detail');
   root.innerHTML = '';
   if (netOpenGroup) { renderGroupDetail(root); return; }
   var u = currentUser();
@@ -1930,6 +1932,7 @@ function renderGroupDetail(root) {
   var u = currentUser();
   var g = groupById(netOpenGroup);
   if (!g) { netOpenGroup = null; renderNetwork(); return; }
+  root.classList.add('design-group-detail');
   root.innerHTML = '';
 
   var back = el('div', 'backrow');
@@ -1971,7 +1974,10 @@ function renderGroupDetail(root) {
   }
 
   var memCard = el('div', 'card');
-  memCard.appendChild(el('h3', null, 'Members'));
+  var memHead = el('div', 'row between');
+  memHead.appendChild(el('h3', null, 'Members'));
+  memHead.appendChild(el('span', 'muted small', g.members.length + ' active'));
+  memCard.appendChild(memHead);
   g.members.forEach(function (em) {
     var mu = findUser(em);
     if (!mu) return;
@@ -1997,6 +2003,13 @@ function renderGroupDetail(root) {
   });
   memCard.appendChild(leave);
   root.appendChild(memCard);
+
+  var chatEntry = el('button', 'design-chat-entry', '');
+  chatEntry.appendChild(el('span', 'design-chat-entry-icon', '✓'));
+  chatEntry.appendChild(el('span', null, g.name + ' chat'));
+  chatEntry.appendChild(el('span', 'chev', '›'));
+  chatEntry.addEventListener('click', function () { chat.scrollIntoView({ behavior: 'smooth', block: 'start' }); });
+  root.appendChild(chatEntry);
 
   var chat = el('div', 'chatarea');
   chat.appendChild(el('div', 'chat-head', '' + g.name + ' chat'));
@@ -3202,7 +3215,7 @@ function prefRow(icon, title, desc, key) {
 
 function profileSetup() {
   var u = currentUser();
-  var box = el('div');
+  var box = el('div', 'design-profile-setup');
   var tabs = el('div', 'setup-tabs');
   [['account', 'Account'], ['app', 'App'], ['id', 'ID']].forEach(function (t) {
     var b = el('button', 'setup-tab' + (setupTab === t[0] ? ' active' : ''), t[1]);
@@ -3278,6 +3291,7 @@ function profileSetup() {
     });
     body.appendChild(out);
   } else if (setupTab === 'app') {
+    box.classList.add('design-preferences');
     var subs = el('div', 'subtabs');
     [['prefs', 'Prefs'], ['safety', 'Safety'], ['map', 'Map']].forEach(function (t) {
       var b = el('button', 'subtab' + (setupSub === t[0] ? ' active' : ''), t[1]);
@@ -3291,7 +3305,7 @@ function profileSetup() {
     body.appendChild(subs);
     if (setupSub === 'prefs') {
       body.appendChild(prefRow('', 'Tap map to report', 'Single tap on the map opens create report', 'tapMapReport'));
-      body.appendChild(prefRow('', 'Automatic SOS near incidents', 'When on, entering the danger zone around a high severity incident sends SOS to your contacts immediately. When off, you confirm in a popup first (default: off).', 'autoSosNear'));
+      body.appendChild(prefRow('', 'Auto SOS near incidents', 'When on, entering the danger zone around a high severity incident sends SOS to your contacts immediately. When off, you confirm in a popup first (default: off).', 'autoSosNear'));
     } else if (setupSub === 'map') {
       body.appendChild(prefRow('', 'Show places on map', 'Applies to the Globe / general map only. Focused circle or community map still shows its network.', 'showPlaces'));
       body.appendChild(prefRow('', 'Show circle / family on map', 'Applies to the Globe / general map only. Focused circle or community map still shows its network.', 'showCircleMap'));
@@ -3321,7 +3335,7 @@ function profileSetup() {
     body.appendChild(idsOpen);
   }
   box.appendChild(body);
-  showModal(setupTab === 'app' ? 'Profile & Setup — App' : 'Profile & Setup', box);
+  showModal(setupTab === 'app' ? 'App preferences' : 'Profile & Setup', box);
 }
 
 /* ================= real-time alerts permission ================= */
@@ -3636,10 +3650,10 @@ function gateStatus() {
 }
 function renderGateChip(c) {
   var g = gateStatus();
-  var chip = el('button', 'gate-chip ' + (g.open ? 'open' : 'closed'));
+  var chip = el('button', 'gate-chip design-access-alert ' + (g.open ? 'open' : 'closed'));
   chip.appendChild(el('span', 'gc-l', g.label));
   chip.appendChild(el('span', 'gc-s', g.sub));
-  chip.addEventListener('click', rulesModal);
+  chip.addEventListener('click', function () { showSafetyRulesHub('rules'); });
   c.appendChild(chip);
 }
 function ruleTextHtml(r) {
@@ -3718,7 +3732,7 @@ function renderRulesCard(c) {
   var head = el('div', 'row between');
   head.appendChild(el('h3', null, 'Estate rules'));
   var vb = el('button', 'btn small ghost2', 'View all ' + state.rules.length);
-  vb.addEventListener('click', rulesModal);
+  vb.addEventListener('click', function () { showSafetyRulesHub('rules'); });
   head.appendChild(vb);
   card.appendChild(head);
   card.appendChild(el('p', 'muted small', 'Estate rules for residents, visitors, and everyone — please observe at all times.'));
@@ -5759,7 +5773,7 @@ function renderSafetyIndex() {
   var head = el('div', 'row between');
   head.appendChild(el('h3', null, 'Estate safety index'));
   var open = el('button', 'btn small primary', 'Open index');
-  open.addEventListener('click', function () { showSafetyIndex(); });
+  open.addEventListener('click', function () { showSafetyRulesHub('index'); });
   head.appendChild(open);
   card.appendChild(head);
   var d = computeIndexData(idxScope);
@@ -5912,6 +5926,100 @@ function indexMoversHtml(d) {
   });
   return wrap;
 }
+function showSafetyRulesHub(initialTab) {
+  var box = el('div', 'design-safety-rules');
+  var tabs = el('div', 'design-hub-tabs');
+  var indexPanel = el('div', 'design-hub-panel');
+  var rulesPanel = el('div', 'design-hub-panel hidden');
+
+  function renderIndex() {
+    indexPanel.innerHTML = '';
+    var scopes = el('div', 'design-scope-pills');
+    [['area', 'My Area'], ['routes', 'Routes'], ['city', 'City']].forEach(function (t) {
+      var b = el('button', 'design-scope-pill' + (idxScope === t[0] ? ' on' : ''), t[1]);
+      b.addEventListener('click', function () {
+        idxScope = t[0];
+        renderIndex();
+      });
+      scopes.appendChild(b);
+    });
+    indexPanel.appendChild(scopes);
+    var d = computeIndexData(idxScope);
+    var score = el('div', 'card design-score-card');
+    score.appendChild(indexMeterHtml(d));
+    indexPanel.appendChild(score);
+    var movers = el('div', 'card');
+    movers.appendChild(el('h4', 'idx-h', 'What’s moving the index'));
+    movers.appendChild(indexMoversHtml(d));
+    indexPanel.appendChild(movers);
+    var trend = el('div', 'card');
+    trend.appendChild(el('h4', 'idx-h', '24H TREND'));
+    trend.appendChild(indexTrendHtml(d));
+    indexPanel.appendChild(trend);
+  }
+
+  function renderRules() {
+    rulesPanel.innerHTML = '';
+    var head = el('div', 'card design-rules-head');
+    var title = el('div', null);
+    title.appendChild(el('h3', null, 'Harmony Haven'));
+    title.appendChild(el('p', 'muted small', 'Orchid Rd · Lekki Peninsula II'));
+    head.appendChild(title);
+    head.appendChild(el('span', 'rules-num', String(state.rules.length)));
+    head.appendChild(el('p', 'muted small', ESTATE.address));
+    rulesPanel.appendChild(head);
+    var card = el('div', 'card');
+    card.appendChild(el('h3', null, 'Estate rules'));
+    card.appendChild(el('p', 'muted small', 'For residents, visitors, and patrol teams.'));
+    var list = el('div', 'rules-list');
+    state.rules.forEach(function (r, i) {
+      var row = el('div', 'rule-row');
+      row.appendChild(el('span', 'rule-n', String(i + 1)));
+      var tx = el('span', 'rule-t');
+      tx.innerHTML = ruleTextHtml(r);
+      row.appendChild(tx);
+      list.appendChild(row);
+    });
+    card.appendChild(list);
+    var hot = el('div', 'hotline');
+    hot.appendChild(el('div', 'hotline-l', 'ESTATE SECURITY DESK'));
+    hot.appendChild(el('div', 'hotline-n', ESTATE.hotline.join(' · ')));
+    card.appendChild(hot);
+    if (hasRole(currentUser(), 'admin')) {
+      var manage = el('button', 'btn ghost', 'Manage rules');
+      manage.addEventListener('click', rulesModal);
+      card.appendChild(manage);
+    }
+    rulesPanel.appendChild(card);
+  }
+
+  function showPanel(which) {
+    var indexActive = which === 'index';
+    indexPanel.className = indexActive ? 'design-hub-panel' : 'design-hub-panel hidden';
+    rulesPanel.className = indexActive ? 'design-hub-panel hidden' : 'design-hub-panel';
+    var buttons = tabs.querySelectorAll('.design-hub-tab');
+    for (var i = 0; i < buttons.length; i++) {
+      var active = buttons[i].getAttribute('data-hub-tab') === which;
+      buttons[i].className = 'design-hub-tab' + (active ? ' active' : '');
+      buttons[i].setAttribute('aria-selected', active ? 'true' : 'false');
+    }
+    if (indexActive) renderIndex(); else renderRules();
+  }
+
+  [['index', 'Safety index'], ['rules', 'Estate rules']].forEach(function (t) {
+    var b = el('button', 'design-hub-tab', t[1]);
+    b.setAttribute('data-hub-tab', t[0]);
+    b.setAttribute('role', 'tab');
+    b.addEventListener('click', function () { showPanel(t[0]); });
+    tabs.appendChild(b);
+  });
+  box.appendChild(tabs);
+  box.appendChild(indexPanel);
+  box.appendChild(rulesPanel);
+  showPanel(initialTab || 'index');
+  showModal('Safety & rules', box);
+}
+
 function showSafetyIndex() {
   var box = el('div');
   var tabs = el('div', 'idx-tabs');
@@ -6179,7 +6287,7 @@ function reportsOnboard() {
 }
 /* ---------- ID hub: my IDs + verify ---------- */
 function idHubModal() {
-  var box = el('div');
+  var box = el('div', 'design-id-hub');
   var u = currentUser();
   var hero = el('div', 'walk-hero');
   hero.appendChild(el('div', 'walk-ico', ''));
@@ -6243,7 +6351,7 @@ function idHubModal() {
     switchTab('patrol');
   });
   box.appendChild(scanBtn2);
-  showModal('ID', box);
+  showModal('IDs & verification', box);
 }
 
 function myIdsModal() {
