@@ -17,3 +17,34 @@ jobs:
         run: node tools/smoke.js
       - name: Migration harness
         run: node tools/migtest.js
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+      - name: Install Android build dependencies
+        run: |
+          yes | sdkmanager --sdk_root="$ANDROID_HOME" --licenses >/dev/null
+          sdkmanager --sdk_root="$ANDROID_HOME" "platforms;android-33" "build-tools;34.0.0"
+      - name: Build and inspect APK
+        run: |
+          keytool -genkeypair \
+            -keystore "$RUNNER_TEMP/estateguard-test.keystore" \
+            -storepass build-test-only -keypass build-test-only \
+            -alias test -keyalg RSA -keysize 2048 -validity 1 \
+            -dname "CN=EstateGuard Build Test"
+          SDK="$ANDROID_HOME" \
+          KEYSTORE="$RUNNER_TEMP/estateguard-test.keystore" \
+          KS_PASS=build-test-only KS_ALIAS=test \
+          ./build.sh
+          APK="build/HarmonyHaven-v$(grep -o 'android:versionName="[^"]*"' AndroidManifest.xml | cut -d'"' -f2).apk"
+          unzip -Z1 "$APK" > "$RUNNER_TEMP/apk-entries.txt"
+          grep -qx 'assets/www/index.html' "$RUNNER_TEMP/apk-entries.txt"
+          grep -qx 'assets/www/design.css' "$RUNNER_TEMP/apk-entries.txt"
+          unzip -p "$APK" classes.dex > "$RUNNER_TEMP/classes.dex"
+          strings "$RUNNER_TEMP/classes.dex" > "$RUNNER_TEMP/dex-strings.txt"
+          grep -q 'Lcom/estateguard/patrol/MainActivity;' "$RUNNER_TEMP/dex-strings.txt"

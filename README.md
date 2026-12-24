@@ -104,17 +104,16 @@ Grant camera / microphone / location permissions when the app asks.
 Requirements: JDK 17, Android SDK platform-33 + build-tools 34.
 
 ```bash
-aapt2 compile --dir res -o build/res.zip
-aapt2 link -o build/base.apk -I $ANDROID_HOME/platforms/android-33/android.jar \
-  --manifest AndroidManifest.xml -A assets --java build/gen build/res.zip
-javac --release 11 -classpath $ANDROID_HOME/platforms/android-33/android.jar \
-  -d build/classes java/com/estateguard/patrol/MainActivity.java build/gen/com/estateguard/patrol/R.java
-d8 --release --lib $ANDROID_HOME/platforms/android-33/android.jar --min-api 24 \
-  --output build $(find build/classes -name '*.class')
-cd build && zip -j EstateGuard-unsigned.apk base.apk classes.dex
-zipalign -f 4 EstateGuard-unsigned.apk aligned.apk
-apksigner sign --ks <keystore> --out EstateGuard.apk aligned.apk
+SDK=/path/to/android-sdk \
+KEYSTORE=/path/to/keystore \
+KS_PASS='your-keystore-password' \
+KS_ALIAS='your-key-alias' \
+./build.sh
 ```
+
+The signed APK is written to `build/HarmonyHaven-v3.1-demo.apk`. `KS_ALIAS` defaults to
+`estateguard`; set it to your key's alias. `APP_DIR` can override the source directory and
+defaults to the repository root.
 
 ## 📋 Notes
 
