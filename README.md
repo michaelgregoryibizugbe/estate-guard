@@ -10,8 +10,8 @@ patrols, with resident alarm and community features.
 Download [`HarmonyHaven-v3.1-demo.apk`](HarmonyHaven-v3.1-demo.apk) onto an Android 7.0+ phone,
 open it, and allow "install from unknown apps" when prompted. No Play Store needed.
 
-> v3.1 is signed with a new private release key. If you have an older build installed,
-> uninstall it first, then install v3.1 (one-time, accounts re-login).
+> This demo-signed replacement uses `demo.keystore`. Uninstall any existing release-signed
+> 3.1 build first, then install this APK (one-time, accounts re-login).
 
 Demo accounts (sign in with email — the OTP code is displayed on screen in demo mode):
 
@@ -135,9 +135,11 @@ defaults to the repository root.
 
 The schema version is visible in Settings → Cloud sync ("data schema vN").
 
-**APK upgrades.** `demo.keystore` in the repo root signs every build, so new APKs install as
-upgrades over old ones without uninstalling. ⚠️ It is a demo-only keystore (password committed
-too) — fine for investor demos, never do this with a production key.
+**APK upgrades.** Earlier demo builds and this new-UI replacement use `demo.keystore` in the
+repo root, so demo builds install as upgrades over old demo builds. The earlier release-signed
+3.1 APK uses a different certificate, so uninstall it before installing this replacement.
+⚠️ It is a demo-only keystore (password committed too) — fine for investor demos, never do
+this with a production key.
 
 | Build | versionCode | Schema | Notes |
 |---|---|---|---|

@@ -1,11 +1,15 @@
 # Harmony Haven Estate — EstateGuard v3.1-demo (versionCode 22, data schema v14)
 
-Accountability + verification hardening release. Installs as an upgrade without losing
-data (v13 -> v14 migration backfills the new fields).
+> **Current new-UI replacement:** The tracked `HarmonyHaven-v3.1-demo.apk` includes the new
+> UI and is signed with `demo.keystore`. Uninstall the earlier release-signed 3.1 build
+> before installing it.
 
-**Signing change:** this build is signed with a new private release keystore
+Accountability + verification hardening release. The original v3.1 release migrated data
+without loss (v13 -> v14 migration backfills the new fields).
+
+**Original signing change:** the original build was signed with a new private release keystore
 (`harmonyhaven-release.keystore`, password held by the estate owner, never committed).
-Install over an older build requires a one-time uninstall/reinstall.
+Installing over an older build required a one-time uninstall/reinstall.
 
 ## What changed
 - **Error telemetry** — the last 50 runtime errors are captured locally, synced, and
