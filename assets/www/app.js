@@ -2769,11 +2769,11 @@ function renderAccessCard() {
   if (!hasRole(me, 'security_coordinator')) { box.innerHTML = ''; return; }
   box.innerHTML = '';
 
-  var card = el('div', 'card');
+  var card = el('div', 'card design-access-control');
   card.appendChild(el('h3', null, 'Access control'));
-  var pills = el('div', 'chip-row tight');
-  [['roster', 'Guard roster'], ['codes', 'Guard codes'], ['roles', 'Roles and tags'], ['groups', 'Groups'], ['root', 'Root admins'], ['audit', 'Audit']].forEach(function (p) {
-    var b = el('button', 'btn small' + (accessTab === p[0] ? ' primary' : ' ghost2'), p[1]);
+  var pills = el('div', 'chip-row tight design-access-tabs');
+  [['roster', 'Guard roster'], ['codes', 'Guard codes'], ['roles', 'Roles & tags'], ['groups', 'Groups'], ['root', 'Root admins'], ['audit', 'Audit']].forEach(function (p) {
+    var b = el('button', 'btn small design-access-tab' + (accessTab === p[0] ? ' primary' : ' ghost2'), p[1]);
     b.addEventListener('click', function () { accessTab = p[0]; renderAccessCard(); });
     pills.appendChild(b);
   });
@@ -2783,28 +2783,26 @@ function renderAccessCard() {
     var guards = state.users.filter(function (x) { return (x.role === 'guard' || x.role === 'security_coordinator') && x.active !== false; });
     if (!guards.length) card.appendChild(el('p', 'muted small', 'No guards registered yet'));
     guards.forEach(function (g) {
-      var row = el('div', 'user-row');
+      var row = el('div', 'user-row design-roster-row');
       var onD = isOnDuty(g.email);
-      var dot = onD ? '<span class="chip live">On duty</span>' : '<span class="chip">Off duty</span>';
-      var nameWrap = el('span');
-      nameWrap.appendChild(document.createTextNode(g.name + ' · ' + (ROLE_LABEL[g.role] || g.role) + ' '));
-      var dotWrap = document.createElement('span');
-      dotWrap.textContent = onD ? 'On duty' : 'Off duty';
-      dotWrap.className = onD ? 'chip live' : 'chip';
-      nameWrap.appendChild(dotWrap);
+      var identity = el('div', 'design-roster-identity');
+      identity.appendChild(el('div', 'design-roster-name', g.name));
+      var roleLine = el('div', 'design-roster-role', ROLE_LABEL[g.role] || g.role);
       userTags(g).forEach(function (t) {
-        var chip = document.createElement('span');
-        chip.className = 'chip yel';
-        chip.textContent = TAG_DEFS[t] || t;
-        nameWrap.appendChild(chip);
+        roleLine.appendChild(el('span', 'chip yel', TAG_DEFS[t] || t));
       });
-      row.appendChild(nameWrap);
+      identity.appendChild(roleLine);
+      row.appendChild(identity);
+      row.appendChild(el('span', onD ? 'chip live design-duty-badge' : 'chip design-duty-badge', onD ? 'On duty' : 'Off duty'));
       card.appendChild(row);
     });
-    card.appendChild(el('p', 'muted small', 'The coordinator refers to this list when assigning patrol shifts'));
+    card.appendChild(el('p', 'muted small', 'The coordinator refers to this list when assigning patrol shifts.'));
     if (hasRole(me, 'admin')) {
-      var gcRow = el('div', 'user-row');
-      gcRow.appendChild(el('span', null, 'Guard join code · ' + ensureGuardCode()));
+      var gcRow = el('div', 'user-row design-join-code');
+      var gcInfo = el('div', 'design-join-code-info');
+      gcInfo.appendChild(el('span', 'design-join-code-label', 'Guard join code'));
+      gcInfo.appendChild(el('span', 'design-join-code-value', ensureGuardCode()));
+      gcRow.appendChild(gcInfo);
       var rgc = el('button', 'btn small ghost2', 'Rotate');
       rgc.addEventListener('click', function () {
         state.guardCode = genCode();
@@ -2815,7 +2813,6 @@ function renderAccessCard() {
       });
       gcRow.appendChild(rgc);
       card.appendChild(gcRow);
-      card.appendChild(el('p', 'muted small', 'New guards must enter this code at registration'));
     }
   }
 

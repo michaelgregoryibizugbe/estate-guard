@@ -1485,3 +1485,213 @@ input:focus, textarea:focus, select:focus {
   margin: 8px 0;
   padding: 12px 16px;
 }
+
+#appScreen[data-user-role="admin"] #viewSettings {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 12px 16px 86px;
+}
+
+#appScreen[data-user-role="admin"] #viewSettings > * {
+  order: 3;
+  width: 100%;
+  margin: 0;
+}
+
+#appScreen[data-user-role="admin"] #viewSettings > #accessBox {
+  order: 1;
+}
+
+#appScreen[data-user-role="admin"] #viewSettings > .design-data-card {
+  order: 2;
+}
+
+#appScreen[data-user-role="admin"] #viewSettings #accessBox,
+#appScreen[data-user-role="admin"] #viewSettings #adminQrBox,
+#appScreen[data-user-role="admin"] #viewSettings #sosBox,
+#appScreen[data-user-role="admin"] #viewSettings #cloudBox {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+#appScreen[data-user-role="admin"] #viewSettings .card {
+  margin: 0;
+}
+
+.design-access-control {
+  padding: 20px;
+}
+
+.design-access-control h3 {
+  margin: 0 0 12px;
+  font-size: 22px;
+  line-height: 28px;
+  letter-spacing: -0.25px;
+}
+
+.design-access-tabs {
+  gap: 6px;
+  margin: 0 0 8px;
+}
+
+.design-access-tab {
+  padding: 6px 12px;
+  border-radius: 999px;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 600;
+}
+
+.design-access-tab.primary {
+  width: auto;
+  margin: 0;
+  background: var(--yellow);
+  color: #FFFFFF;
+}
+
+.design-access-tab.ghost2 {
+  background: var(--card2);
+  border: 1px solid var(--line);
+  color: var(--muted);
+}
+
+.design-roster-row {
+  gap: 8px;
+  padding: 12px 0;
+}
+
+.design-roster-identity {
+  min-width: 0;
+}
+
+.design-roster-name {
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 22px;
+}
+
+.design-roster-role {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.design-roster-role .chip {
+  padding: 2px 6px;
+  background: #F6DAC9;
+  border-radius: 999px;
+  color: #482911;
+  font-size: 10px;
+}
+
+.design-duty-badge {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  background: var(--bg2);
+  border-radius: 999px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.design-duty-badge.live {
+  background: #E3F1E5;
+  color: #14331A;
+}
+
+.design-duty-badge.live::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--green);
+}
+
+.design-access-control > p {
+  margin: 12px 0;
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.design-join-code {
+  margin-top: 12px;
+  padding: 16px;
+  background: var(--card2);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+
+.design-join-code-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.design-join-code-label {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.design-join-code-value {
+  font-family: "Space Mono", monospace;
+  font-size: 18px;
+  line-height: 24px;
+  font-variant-numeric: tabular-nums;
+}
+
+.design-join-code .btn {
+  flex-shrink: 0;
+  background: #FFFFFF;
+  border-color: var(--line);
+  color: var(--text);
+}
+
+.design-data-card {
+  padding: 20px;
+}
+
+.design-data-card h3 {
+  margin: 0;
+  font-size: 18px;
+  line-height: 24px;
+}
+
+.design-data-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin: 16px 0 0;
+}
+
+.design-data-actions .btn {
+  width: 100%;
+  min-width: 0;
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 999px;
+  font-size: 13px;
+  line-height: 20px;
+}
+
+.design-data-actions .btn.ghost {
+  background: var(--card2);
+  border: 1px solid var(--line);
+  color: var(--text);
+}
+
+.design-data-actions .btn.danger {
+  background: #FFDAD6;
+  border: 1px solid #FFDAD6;
+  color: #93000A;
+}
