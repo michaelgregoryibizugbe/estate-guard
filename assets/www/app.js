@@ -151,6 +151,23 @@ var ESTATE = { lat: 6.4459, lng: 3.5470, name: 'Harmony Haven Estate', full: 'Ha
   hotline: ['0806 483 9584', '0802 304 4753', '0812 319 5415'],
   assoc: 'Harmony Haven Residents Association', tagline: 'Drive slow. Live safe. Obey the rules.' };
 
+/* Keep every map centered on Elder Nwuba St and inside the Orchid area. */
+var MAP_CENTER = [ESTATE.lat, ESTATE.lng];
+var MAP_BOUNDS = [[6.4435, 3.5445], [6.4490, 3.5515]];
+function estateMapOptions(zoom) {
+  return {
+    center: MAP_CENTER,
+    zoom: zoom || 17,
+    minZoom: 17,
+    maxZoom: 19,
+    maxBounds: MAP_BOUNDS,
+    maxBoundsViscosity: 1.0
+  };
+}
+function inEstateMapBounds(lat, lng) {
+  return lat >= MAP_BOUNDS[0][0] && lat <= MAP_BOUNDS[1][0] &&
+    lng >= MAP_BOUNDS[0][1] && lng <= MAP_BOUNDS[1][1];
+}
 
 function suffixDay(n) {
   if (n % 100 >= 11 && n % 100 <= 13) return 'th';
@@ -190,6 +207,7 @@ function seedState() {
     dutyLog: [],
     mapNews: [],
     cloudSyncedAt: null,
+    cloudFingerprints: {},
     registeredBio: [],
     rootAdmins: [],
     tombstones: [],
@@ -224,7 +242,7 @@ function seedState() {
  *   v10 = map news geolocated around the estate + Lekki copy (current)
  * Old states are backed up under <STATE_KEY>.backup.<version> first.
  */
-var SCHEMA_VERSION = 14;
+var SCHEMA_VERSION = 15;
 
 var DEFAULT_PREFS = {
   tapMapReport: true,
@@ -305,6 +323,7 @@ function ensureCoreArrays(s) {
   if (s.ambassador === undefined) s.ambassador = false;
   if (!s.registeredBio || typeof s.registeredBio !== 'object') s.registeredBio = [];
   if (s.cloudSyncedAt === undefined) s.cloudSyncedAt = null;
+  if (!s.cloudFingerprints || typeof s.cloudFingerprints !== 'object') s.cloudFingerprints = {};
   if (!s.prefs || typeof s.prefs !== 'object') s.prefs = {};
   Object.keys(DEFAULT_PREFS).forEach(function (k) {
     if (s.prefs[k] === undefined) s.prefs[k] = DEFAULT_PREFS[k];
@@ -347,6 +366,10 @@ var MIGRATIONS = {
   13: function (s) { /* v13 -> v14: crash telemetry, consent record, GPS accuracy */
     if (!Array.isArray(s.errors)) s.errors = [];
     if (s.disclosureTs === undefined) s.disclosureTs = null;
+    return s;
+  },
+  14: function (s) { /* v14 -> v15: remember cloud write fingerprints without changing estate data */
+    if (!s.cloudFingerprints || typeof s.cloudFingerprints !== 'object') s.cloudFingerprints = {};
     return s;
   },
   10: function (s) { /* v10 -> v11: rbac - root admins, member tags */
@@ -1777,7 +1800,7 @@ function updateEstateMapScale() {
 $('estateMap3dBtn').addEventListener('click', function () { setEstateMapMode('3d'); });
 $('estateMap2dBtn').addEventListener('click', function () { setEstateMapMode('2d'); });
 $('estateMapZoomIn').addEventListener('click', function () {
-  estateMapScale = Math.min(1.5, Math.round((estateMapScale + 0.12) * 100) / 100);
+  estateMapScale = Math.min(1.25, Math.round((estateMapScale + 0.12) * 100) / 100);
   updateEstateMapScale();
 });
 $('estateMapZoomOut').addEventListener('click', function () {
@@ -1818,9 +1841,9 @@ for (var estateMapPinIndex = 0; estateMapPinIndex < estateMapPins.length; estate
 
 function ensureMap() {
   if (leafletMap || !window.L) return;
-  leafletMap = L.map('map', { center: [ESTATE.lat, ESTATE.lng], zoom: 17 });
+  leafletMap = L.map('map', estateMapOptions(17));
   L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-    maxZoom: 19, attribution: '© OpenStreetMap'
+    maxZoom: 19, bounds: MAP_BOUNDS, noWrap: true, attribution: '© OpenStreetMap'
   }).addTo(leafletMap);
   leafletMap.on('click', function () {
     if (!state.prefs.tapMapReport) return;
@@ -1932,11 +1955,7 @@ function drawMapMarkers() {
     });
   }
   mapLayer.addTo(leafletMap);
-  if (line.length) {
-    leafletMap.fitBounds(line, { padding: [30, 30], maxZoom: 18 });
-  } else {
-    leafletMap.setView([ESTATE.lat, ESTATE.lng], 16);
-  }
+  leafletMap.setView(MAP_CENTER, 17);
 }
 
 /* ================= network: circles / committees / estates ================= */
@@ -2427,8 +2446,8 @@ function renderCircleMap(g) {
     var holder = $('circleMap');
     if (!holder || !window.L) return;
     if (circleMapObj) { circleMapObj.remove(); circleMapObj = null; }
-    circleMapObj = L.map('circleMap', { center: [ESTATE.lat, ESTATE.lng], zoom: 17 });
-    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19 }).addTo(circleMapObj);
+    circleMapObj = L.map('circleMap', estateMapOptions(17));
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, bounds: MAP_BOUNDS, noWrap: true }).addTo(circleMapObj);
     var lg = L.layerGroup().addTo(circleMapObj);
     g.members.forEach(function (em) {
       if (em === currentUser().email) return;
@@ -2439,7 +2458,7 @@ function renderCircleMap(g) {
         icon: L.divIcon({ className: '', html: memberPinHtml(mu.name), iconSize: [40, 50], iconAnchor: [20, 44] })
       }).addTo(lg);
     });
-    circleMapObj.setView([ESTATE.lat, ESTATE.lng], 17);
+    circleMapObj.setView(MAP_CENTER, 17);
   }, 60);
 }
 /* ================= cloud store (Phase 0 - Firebase REST, zero native deps) ================= */
@@ -2452,7 +2471,16 @@ function cloudCfg() { return (typeof window !== 'undefined' && window.EG_FIREBAS
 function cloudAuth() {
   try { return JSON.parse(localStorage.getItem(CLOUD_KEY) || 'null'); } catch (e) { return null; }
 }
+function cloudAuthId(a) {
+  return a ? String(a.localId || a.email || '') : '';
+}
 function cloudSaveAuth(a) {
+  var previousId = cloudAuthId(cloudAuth());
+  var nextId = cloudAuthId(a);
+  if (state && previousId !== nextId) {
+    state.cloudFingerprints = {};
+    save();
+  }
   if (a) localStorage.setItem(CLOUD_KEY, JSON.stringify(a));
   else localStorage.removeItem(CLOUD_KEY);
 }
@@ -2577,12 +2605,16 @@ function cloudWipeAll() {
   var a = cloudAuth();
   if (!cfg || !a) return Promise.reject(new Error('Sign in first'));
   var names = [];
-  var cols = SYNC_COLLS;
-  return Promise.all(cols.map(function (coll) {
-    return cloudApi('https://firestore.googleapis.com/v1/' + collPath(cfg, coll) + '?pageSize=300', undefined, 'GET', a.idToken)
-      .then(function (j) { (j.documents || []).forEach(function (d) { names.push(d.name); }); return 0; })
-      .catch(function () { return 0; });
-  })).then(function () {
+  function collectNames(coll, token) {
+    return cloudApi('https://firestore.googleapis.com/v1/' + collPath(cfg, coll) +
+      '?pageSize=300' + (token ? '&pageToken=' + encodeURIComponent(token) : ''), undefined, 'GET', a.idToken)
+      .then(function (j) {
+        (j.documents || []).forEach(function (d) { names.push(d.name); });
+        if (j.nextPageToken) return collectNames(coll, j.nextPageToken);
+        return 0;
+      });
+  }
+  return Promise.all(SYNC_COLLS.map(function (coll) { return collectNames(coll, null); })).then(function () {
     var chunks = [];
     for (var i = 0; i < names.length; i += 400) chunks.push(names.slice(i, i + 400));
     return chunks.reduce(function (p, ch) {
@@ -2591,7 +2623,11 @@ function cloudWipeAll() {
           '/databases/(default)/documents:commit',
           { writes: ch.map(function (n) { return { delete: n }; }) }, undefined, a.idToken);
       });
-    }, Promise.resolve()).then(function () { return names.length; });
+    }, Promise.resolve()).then(function () {
+      state.cloudFingerprints = {};
+      save();
+      return names.length;
+    });
   });
 }
 function freshEstate() {
@@ -2654,46 +2690,80 @@ function tombstone(coll, id) {
   var arr = state[coll];
   if (Array.isArray(arr)) state[coll] = arr.filter(function (d) { return !d || d.id !== id; });
 }
+function cleanCloudDoc(doc) {
+  var clean = {};
+  Object.keys(doc).forEach(function (k) {
+    if (k === 'photoId') return;
+    clean[k] = doc[k];
+  });
+  clean.estateId = ESTATE_ID;
+  return clean;
+}
+function cloudHash(value) {
+  var text = JSON.stringify(value);
+  if (text === undefined) text = 'undefined';
+  var hash = 0;
+  for (var i = 0; i < text.length; i++) hash = ((hash << 5) - hash + text.charCodeAt(i)) | 0;
+  return text.length + ':' + (hash >>> 0).toString(16);
+}
+function cloudFingerprintState() {
+  var fp = {};
+  SYNC_COLLS.forEach(function (coll) {
+    if (coll === 'sosContacts') {
+      fp[coll] = cloudHash(state.sosContacts || {});
+      return;
+    }
+    if (!Array.isArray(state[coll])) return;
+    fp[coll] = cloudHash(state[coll].filter(function (d) { return d && d.id; }).map(cleanCloudDoc));
+  });
+  fp.metaRootAdmins = cloudHash(state.rootAdmins || []);
+  fp.metaDutyStatus = cloudHash(state.dutyStatus || {});
+  fp.metaGuardCode = cloudHash(state.guardCode || '');
+  return fp;
+}
 function cloudPushAll() {
   var cfg = cloudCfg();
   var a = cloudAuth();
   if (!cfg || !a) return Promise.reject(new Error('Sign in first'));
+  var previous = state.cloudFingerprints || {};
+  var next = cloudFingerprintState();
   var writes = [];
   SYNC_COLLS.forEach(function (coll) {
+    if (coll === 'sosContacts' || previous[coll] === next[coll]) return;
     var arr = state[coll];
     if (!Array.isArray(arr)) return;
     arr.forEach(function (doc) {
       if (!doc || !doc.id) return;
-      var clean = {};
-      Object.keys(doc).forEach(function (k) {
-        if (k === 'photoId') return;
-        clean[k] = doc[k];
-      });
-      clean.estateId = ESTATE_ID;
-      writes.push({ update: { name: docPath(cfg, coll, doc.id), fields: toFsFields(clean) } });
+      writes.push({ update: { name: docPath(cfg, coll, doc.id), fields: toFsFields(cleanCloudDoc(doc)) } });
     });
   });
-  Object.keys(state.sosContacts || {}).forEach(function (em) {
+  if (previous.sosContacts !== next.sosContacts) {
+    Object.keys(state.sosContacts || {}).forEach(function (em) {
+      writes.push({
+        update: {
+          name: docPath(cfg, 'sosContacts', em.replace(/@/g, '_at_')),
+          fields: toFsFields({ estateId: ESTATE_ID, email: em, contacts: state.sosContacts[em] })
+        }
+      });
+    });
+  }
+  if (previous.metaRootAdmins !== next.metaRootAdmins) {
     writes.push({
       update: {
-        name: docPath(cfg, 'sosContacts', em.replace(/@/g, '_at_')),
-        fields: toFsFields({ estateId: ESTATE_ID, email: em, contacts: state.sosContacts[em] })
+        name: docPath(cfg, 'meta', 'rootAdmins'),
+        fields: toFsFields({ estateId: ESTATE_ID, emails: state.rootAdmins || [] })
       }
     });
-  });
-  writes.push({
-    update: {
-      name: docPath(cfg, 'meta', 'rootAdmins'),
-      fields: toFsFields({ estateId: ESTATE_ID, emails: state.rootAdmins || [] })
-    }
-  });
-  writes.push({
-    update: {
-      name: docPath(cfg, 'meta', 'dutyStatus'),
-      fields: toFsFields({ estateId: ESTATE_ID, map: state.dutyStatus || {} })
-    }
-  });
-  if (state.guardCode) {
+  }
+  if (previous.metaDutyStatus !== next.metaDutyStatus) {
+    writes.push({
+      update: {
+        name: docPath(cfg, 'meta', 'dutyStatus'),
+        fields: toFsFields({ estateId: ESTATE_ID, map: state.dutyStatus || {} })
+      }
+    });
+  }
+  if (state.guardCode && previous.metaGuardCode !== next.metaGuardCode) {
     writes.push({
       update: {
         name: docPath(cfg, 'meta', 'guardCode'),
@@ -2709,7 +2779,11 @@ function cloudPushAll() {
         '/databases/(default)/documents:commit', { writes: chunk }, undefined, a.idToken)
         .then(function () { return n + chunk.length; });
     });
-  }, Promise.resolve(0));
+  }, Promise.resolve(0)).then(function (n) {
+    state.cloudFingerprints = next;
+    save();
+    return n;
+  });
 }
 function mergeDoc(coll, doc) {
   var arr = state[coll];
@@ -4224,9 +4298,9 @@ function sosPinHtml(name) {
 
 function ensureRadar() {
   if (radarMapObj || !window.L) { drawRadarMarkers(); return; }
-  radarMapObj = L.map('radarMap', { center: [ESTATE.lat, ESTATE.lng], zoom: 17 });
+  radarMapObj = L.map('radarMap', estateMapOptions(17));
   L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-    maxZoom: 19, attribution: '© OpenStreetMap'
+    maxZoom: 19, bounds: MAP_BOUNDS, noWrap: true, attribution: '© OpenStreetMap'
   }).addTo(radarMapObj);
   var note = el('div', 'map-note', 'Live demo: guard positions update every second (simulated patrol).');
   $('radarWrap').appendChild(note);
@@ -4283,14 +4357,7 @@ function drawRadarMarkers() {
       upsertPin('sos:' + a.id, a.lat, a.lng, sosPinHtml(a.byName));
     }
   });
-  var bounds = [];
-  Object.keys(radarMarkers).forEach(function (k) {
-    var ll = radarMarkers[k].getLatLng();
-    bounds.push([ll.lat, ll.lng]);
-  });
-  if (bounds.length > 1) {
-    radarMapObj.fitBounds(bounds, { padding: [34, 34], maxZoom: 18 });
-  }
+  radarMapObj.setView(MAP_CENTER, 17);
 }
 function visibleShares() {
   var u = currentUser();

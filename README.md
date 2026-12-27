@@ -7,11 +7,11 @@ patrols, with resident alarm and community features.
 
 ## 📱 Install (APK)
 
-Download [`HarmonyHaven-v3.1-demo.apk`](HarmonyHaven-v3.1-demo.apk) onto an Android 7.0+ phone,
+Download [`HarmonyHaven-v4.0.apk`](HarmonyHaven-v4.0.apk) onto an Android 7.0+ phone,
 open it, and allow "install from unknown apps" when prompted. No Play Store needed.
 
-> This demo-signed replacement uses `demo.keystore`. Uninstall any existing release-signed
-> 3.1 build first, then install this APK (one-time, accounts re-login).
+> v4.0 is demo-signed with `demo.keystore` and upgrades earlier demo builds. Uninstall any
+> existing release-signed 3.1 build first (one-time; accounts may need to sign in again).
 
 Demo accounts (sign in with email — the OTP code is displayed on screen in demo mode):
 
@@ -101,7 +101,7 @@ Grant camera / microphone / location permissions when the app asks.
 
 ## 🛠 Building from source
 
-Requirements: JDK 17, Android SDK platform-33 + build-tools 34.
+Requirements: JDK 17+ and an Android SDK. The build script auto-detects the newest installed build-tools and platform; `BUILD_TOOLS_DIR` and `PLATFORM_JAR` can override detection.
 
 ```bash
 SDK=/path/to/android-sdk \
@@ -111,7 +111,7 @@ KS_ALIAS='your-key-alias' \
 ./build.sh
 ```
 
-The signed APK is written to `build/HarmonyHaven-v3.1-demo.apk`. `KS_ALIAS` defaults to
+The signed APK is written to `build/HarmonyHaven-v4.0.apk`. `KS_ALIAS` defaults to
 `estateguard`; set it to your key's alias. `APP_DIR` can override the source directory and
 defaults to the repository root.
 
@@ -154,6 +154,7 @@ this with a production key.
 | 1.8-demo | 9 | v7 | UI/UX revamp: original "Sentinel" identity (ink + teal, squared chips, indicator tab bar, no inspo clone) and every preference now functional: tap-map-to-report, cluster by region, show places, show circle on radar, failed check-in escalation, safety notifications, automatic SOS near high-severity incidents, checkpoint place alerts |
 | 1.9-demo | 10 | v8 | Harmony Haven rebrand (dark + neon-green banner identity, hotlines, Residents Association), the 10 Estate Rules (admin-editable, highlighted key phrases), Official Security Notices (To/Subject/Starting/Time-window format, admin composer + end notice), live gate status chip driven by rules + active notices |
 | 2.0-demo | 11 | v9 | App fully centred on the real estate address (3B Elder Nwuba St, Lekki): map centre, patrol route + radar, checkpoint QRs, geotag fallback, demo reports/alarms re-anchored to Lekki; address shown on login, rules hub, estate status and settings; Lekki-flavoured live map news (Lekki-Epe Expy, Orchid Hotel Road, LASTMA) |
+| 4.0 | 23 | v15 | Supplied Material You design, fixed Elder Nwuba St/Orchid map bounds, cloud write optimization, and debug evidence |
 | 3.1-demo | 22 | v14 | Accountability hardening pass: error telemetry (last 50 errors, admin audit view), email verification required for cloud sync (auto send + resend button), GPS anti-spoofing on checkpoint scans (rejects mock location, accuracy over 150 m, checkpoint over 500 m away, implied speed over 250 km/h), forced-upgrade check against MIN_VERSION.json, consent timestamp recorded, accessibility labels on modal close buttons. Repo adds strict role-scoped firestore.rules, firebase.json, .firebaserc, MIN_VERSION.json, PRIVACY_POLICY.md, SECURITY.md and the private release keystore |
 | 3.0-demo | 21 | v13 | Security hardening pass: real HTML escaping everywhere (XSS fixed) + Content-Security-Policy; WebView least-privilege (no file/content access, camera+mic only, no screenshot/recording); allowBackup off, cleartext traffic off; OTP lockout after 5 wrong attempts; uniform sign-in errors (no account enumeration); stronger password checks; 15-min inactivity sign-out; guard join code required for guard registration; estate/group codes rotatable; audit trail of every admin action (Settings > Access control > Audit); in-app confirm modals; cloud pull pagination past 300 docs; auto-sync every 5 min + on reconnect; token re-auth retry; duty status and guard code now sync; expired shares pruned; data-use disclosure on first run; My data (export + delete my account); repo adds firestore.rules, build.sh, CI with test harnesses |
 | 2.9-demo | 20 | v12 | Demo data fully removed: the app boots empty and every list is built by the estate owner. Cloud sync now covers everything — users, groups, checkpoints/routes, rules, notices, reports, messages, alarms, scans, check-ins, live shares, area alerts, duty log, SOS contacts, root admins — with deletion sync via tombstones, so deletes propagate too. Root admin full CRUD: add/remove accounts (any role), rename/delete patrol checkpoints, delete groups and remove members, rules and notices editing. Registration auto-joins the estate group |

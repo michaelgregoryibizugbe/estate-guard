@@ -103,7 +103,7 @@ function tryIt(label, fn) {
   try { fn(); } catch (e) { errs.push(label + ': ' + e.message + ' @ ' + (e.stack.split('\n')[1] || '').trim()); }
 }
 // locate internal fns via a second eval exposing hooks
-const expose = src.replace('})();', 'window.__t = {switchTab, renderDash, renderReportsTab, renderSafetyIndex, showSafetyIndex, renderHistory, renderNetwork, renderSettings, renderAlerts, renderPatrol, renderAdminQr, computeIndexData, bumpStreak, incidentSheet, reportDetail, sevOf, pickPhoto, walkWithMeModal, renderCiContent, computeNextDue, networkOnboard, reportsOnboard, idHubModal, myIdsModal, verifyByCodeModal, profileSetup, rtAlertsModal, prefRow, rulesModal, gateStatus, renderNotices, renderNoticeComposer, renderGateChip, renderRulesCard, groupDisplayId, parseTags, toggleFollowTag, isRootAdmin, hasRole, roleLabel, tagChips, encText, decText, renderAccessCard, tombstone, freshEstate, askConfirm, askText, myDataModal, showDataDisclosure, ensureGuardCode, logAudit, haversineM, scanGuard, state: function () { return state; }, syncColls: function () { return SYNC_COLLS; }, login: function (email) { var u = state.users.filter(function (x) { return x.email === email; })[0]; if (!u) return false; state.session = u; save(); enterApp(); return true; }, logout: function () { state.session = null; save(); }, who: function () { return state.session ? state.session.role : null; }};})();');
+const expose = src.replace('})();', 'window.__t = {switchTab, renderDash, renderReportsTab, renderSafetyIndex, showSafetyIndex, renderHistory, renderNetwork, renderSettings, renderAlerts, renderPatrol, renderAdminQr, computeIndexData, bumpStreak, incidentSheet, reportDetail, sevOf, pickPhoto, walkWithMeModal, renderCiContent, computeNextDue, networkOnboard, reportsOnboard, idHubModal, myIdsModal, verifyByCodeModal, profileSetup, rtAlertsModal, prefRow, rulesModal, gateStatus, renderNotices, renderNoticeComposer, renderGateChip, renderRulesCard, groupDisplayId, parseTags, toggleFollowTag, isRootAdmin, hasRole, roleLabel, tagChips, encText, decText, renderAccessCard, tombstone, freshEstate, askConfirm, askText, myDataModal, showDataDisclosure, ensureGuardCode, logAudit, haversineM, scanGuard, state: function () { return state; }, syncColls: function () { return SYNC_COLLS; }, estateMapOptions: estateMapOptions, inEstateMapBounds: inEstateMapBounds, cloudFingerprintState: cloudFingerprintState, cloudPushAll: cloudPushAll, cloudWipeAll: cloudWipeAll, cloudSaveAuth: cloudSaveAuth, setCloudConfig: function (cfg) { window.EG_FIREBASE_CONFIG = cfg; }, setCloudApi: function (fn) { cloudApi = fn; }, login: function (email) { var u = state.users.filter(function (x) { return x.email === email; })[0]; if (!u) return false; state.session = u; save(); enterApp(); return true; }, logout: function () { state.session = null; save(); }, who: function () { return state.session ? state.session.role : null; }};})();');
 try {
   new Function(expose)();
   const t = global.window.__t;
@@ -260,6 +260,116 @@ tryIt('fresh estate state', () => {
   });
   if (!st.rtAlerts || typeof st.rtAlerts !== 'object') throw new Error('fresh estate rtAlerts missing');
 });
-if (errs.length) { console.log('ERRORS:\n' + errs.join('\n')); process.exit(1); }
-console.log('ALL_RENDER_PATHS_OK');
-process.exit(0);
+async function cloudTry(label, fn) {
+  try { await fn(); } catch (e) { errs.push(label + ': ' + (e.stack || e.message)); }
+}
+async function cloudRegressionTests() {
+  const t = global.window.__t;
+  if (!t) { errs.push('cloud regression: test hooks unavailable'); return; }
+  await cloudTry('map bounds', async () => {
+    const options = t.estateMapOptions(17);
+    if (options.center[0] !== 6.4459 || options.center[1] !== 3.5470) throw new Error('map is not centered on Elder Nwuba St');
+    if (options.minZoom !== 17 || options.maxBoundsViscosity !== 1 || options.maxBounds[0][0] !== 6.4435 || options.maxBounds[1][1] !== 3.5515) throw new Error('Orchid bounds missing');
+    if (!t.inEstateMapBounds(6.4459, 3.5470) || t.inEstateMapBounds(6.5, 3.6)) throw new Error('bounds predicate is incorrect');
+  });
+  await cloudTry('cloud fingerprints', async () => {
+    t.freshEstate();
+    const st = t.state();
+    st.checkpoints = [{ id: 'CP-1', name: 'Before', photoId: 'local-photo', lat: 6.4459, lng: 3.547 }];
+    st.sosContacts = { 'guard@example.com': [{ name: 'Guard' }] };
+    st.rootAdmins = ['admin@example.com'];
+    st.dutyStatus = { online: true };
+    st.guardCode = 'test-code';
+    const baseline = t.cloudFingerprintState();
+    st.checkpoints[0].photoId = 'another-local-photo';
+    if (t.cloudFingerprintState().checkpoints !== baseline.checkpoints) throw new Error('photoId should not affect the cloud fingerprint');
+    st.checkpoints[0].name = 'After';
+    if (t.cloudFingerprintState().checkpoints === baseline.checkpoints) throw new Error('content edit did not change the fingerprint');
+  });
+  await cloudTry('unchanged cloud push', async () => {
+    const st = t.state();
+    st.cloudFingerprints = t.cloudFingerprintState();
+    t.setCloudConfig({ projectId: 'test-project', apiKey: 'test-key' });
+    t.cloudSaveAuth({ idToken: 'test-token', emailVerified: true });
+    let calls = 0;
+    t.setCloudApi(() => { calls++; return Promise.resolve({}); });
+    const pushed = await t.cloudPushAll();
+    if (pushed !== 0 || calls !== 0) throw new Error('unchanged state was pushed: ' + pushed + ' writes, ' + calls + ' calls');
+  });
+  await cloudTry('changed cloud push', async () => {
+    const st = t.state();
+    st.checkpoints[0].name = 'Changed again';
+    let writes = [];
+    t.setCloudApi((url, body) => {
+      if (body && body.writes) writes = writes.concat(body.writes);
+      return Promise.resolve({});
+    });
+    const pushed = await t.cloudPushAll();
+    if (pushed !== 1 || writes.length !== 1) throw new Error('expected one changed write, got ' + pushed + '/' + writes.length);
+    if (!writes[0].update.name.endsWith('/checkpoints/CP-1') || writes[0].update.fields.photoId) throw new Error('wrong or unsafe changed write');
+  });
+  await cloudTry('failed cloud push retry', async () => {
+    const st = t.state();
+    const beforeFailure = st.cloudFingerprints;
+    st.checkpoints[0].name = 'Retry me';
+    t.setCloudApi(() => Promise.reject(new Error('network down')));
+    let failed = false;
+    try { await t.cloudPushAll(); } catch (e) { failed = true; }
+    if (!failed) throw new Error('failed request unexpectedly succeeded');
+    if (st.cloudFingerprints !== beforeFailure) throw new Error('failed request marked state as synced');
+    let retryWrites = 0;
+    t.setCloudApi((url, body) => { if (body && body.writes) retryWrites += body.writes.length; return Promise.resolve({}); });
+    const pushed = await t.cloudPushAll();
+    if (pushed !== 1 || retryWrites !== 1) throw new Error('retry did not write the changed document');
+  });
+  await cloudTry('cloud account scope', async () => {
+    const st = t.state();
+    st.cloudFingerprints = t.cloudFingerprintState();
+    t.cloudSaveAuth({ idToken: 'other-token', localId: 'other-user', email: 'other@example.com' });
+    if (Object.keys(st.cloudFingerprints).length !== 0) throw new Error('old account fingerprints survived an account change');
+  });
+  await cloudTry('failed cloud wipe', async () => {
+    t.freshEstate();
+    const st = t.state();
+    t.setCloudConfig({ projectId: 'test-project', apiKey: 'test-key' });
+    t.cloudSaveAuth({ idToken: 'test-token', emailVerified: true });
+    st.cloudFingerprints = { sentinel: 'keep' };
+    let commits = 0;
+    t.setCloudApi((url, body) => {
+      if (url.indexOf('/checkpoints?') >= 0) return Promise.reject(new Error('list failed'));
+      if (body && body.writes) commits++;
+      return Promise.resolve({ documents: [] });
+    });
+    let failed = false;
+    try { await t.cloudWipeAll(); } catch (e) { failed = true; }
+    if (!failed || commits !== 0) throw new Error('partial wipe ran after a listing failure');
+    if (st.cloudFingerprints.sentinel !== 'keep') throw new Error('failed wipe cleared fingerprints');
+  });
+  await cloudTry('paginated cloud wipe', async () => {
+    t.freshEstate();
+    t.setCloudConfig({ projectId: 'test-project', apiKey: 'test-key' });
+    t.cloudSaveAuth({ idToken: 'test-token', emailVerified: true });
+    const requested = [];
+    const deleted = [];
+    t.setCloudApi((url, body) => {
+      requested.push(url);
+      if (url.indexOf('/checkpoints?') >= 0) {
+        if (url.indexOf('pageToken=next') >= 0) return Promise.resolve({ documents: [{ name: 'projects/test-project/databases/(default)/documents/estates/harmony-haven/checkpoints/CP-2' }] });
+        return Promise.resolve({ documents: [{ name: 'projects/test-project/databases/(default)/documents/estates/harmony-haven/checkpoints/CP-1' }], nextPageToken: 'next' });
+      }
+      if (body && body.writes) body.writes.forEach(w => { if (w.delete) deleted.push(w.delete); });
+      return Promise.resolve({ documents: [] });
+    });
+    const wiped = await t.cloudWipeAll();
+    if (wiped !== 2 || deleted.length !== 2) throw new Error('expected two paginated deletes, got ' + wiped + '/' + deleted.length);
+    if (!requested.some(u => u.indexOf('pageToken=next') >= 0)) throw new Error('next page was not requested');
+  });
+}
+cloudRegressionTests().then(() => {
+  if (errs.length) { console.log('ERRORS:\n' + errs.join('\n')); process.exit(1); }
+  console.log('ALL_RENDER_PATHS_OK');
+  process.exit(0);
+}).catch(e => {
+  console.log('ERRORS:\ncloud regression: ' + (e.stack || e.message));
+  process.exit(1);
+});
