@@ -24,6 +24,7 @@ service cloud.firestore {
     function isAdmin() {
       return isRoot() || (
         verified() &&
+        exists(/databases/$(database)/documents/estates/harmony-haven/meta/rootAdmins) &&
         me() in get(/databases/$(database)/documents/estates/harmony-haven/meta/rootAdmins).data.emails
       );
     }
@@ -44,9 +45,13 @@ service cloud.firestore {
         allow read: if verified();
         allow write: if verified();
       }
-      match /meta/{doc} {
-        allow read: if true;      // public read so old builds can check minVersion
+      match /meta/version {
+        allow read: if true;      // public read for old builds that check minVersion
         allow write: if false;    // managed from the Firebase console only
+      }
+      match /meta/{doc} {
+        allow read: if verified(); // protected meta never falls back to public read
+        allow write: if false;     // managed from the Firebase console only
       }
 
       /* ---- accounts: self-registration, admin management ---- */
