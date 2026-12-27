@@ -1,11 +1,24 @@
 #!/usr/bin/env bash
-# Builds build/HarmonyHaven-v<version>.apk. Requires: JDK, Android build-tools 34, platform android-33.
+# Builds build/HarmonyHaven-v<version>.apk. Requires: JDK and an Android SDK.
 # Env: SDK=/path/to/android-sdk  KEYSTORE=/path/to/keystore  KS_PASS=...  KS_ALIAS=estateguard
+# Optional: BUILD_TOOLS_DIR and PLATFORM_JAR override SDK auto-detection.
 # APP_DIR=/path/to/app-source (defaults to the repository root)
 set -euo pipefail
 SDK="${SDK:?set SDK to the Android SDK path}"
-BT="$SDK/build-tools/34.0.0"
-PLATFORM="$SDK/platforms/android-33/android.jar"
+BT_DIR="${BUILD_TOOLS_DIR:-}"
+if [[ -z "$BT_DIR" ]]; then
+  BT_DIR="$(find "$SDK/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)"
+fi
+PLATFORM_JAR="${PLATFORM_JAR:-}"
+if [[ -z "$PLATFORM_JAR" ]]; then
+  PLATFORM_JAR="$(find "$SDK/platforms" -mindepth 2 -maxdepth 2 -type f -name android.jar | sort -V | tail -n 1)"
+fi
+if [[ -z "$BT_DIR" || -z "$PLATFORM_JAR" ]]; then
+  echo "Could not find Android build tools or platform; set BUILD_TOOLS_DIR and PLATFORM_JAR." >&2
+  exit 1
+fi
+BT="$BT_DIR"
+PLATFORM="$PLATFORM_JAR"
 KEYSTORE="${KEYSTORE:?set KEYSTORE to the signing keystore}"
 KS_ALIAS="${KS_ALIAS:-estateguard}"
 KS_PASS="${KS_PASS:?set KS_PASS}"

@@ -1,0 +1,7 @@
+{
+  "input": "x",
+  "modalVisible": true,
+  "title": "New report",
+  "toast": "Add a short description",
+  "toastClass": "toast err"
+}

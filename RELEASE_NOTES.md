@@ -1,3 +1,21 @@
+# Harmony Haven Estate — EstateGuard v4.0 (versionCode 23, data schema v15)
+
+> Current demo build: `HarmonyHaven-v4.0.apk`, signed with `demo.keystore`.
+
+## What changed
+- Applied the supplied Material You / liquid-glass design and embedded its map and font assets.
+- Fixed the interactive maps to Elder Nwuba St with Orchid-area bounds and bounded map tiles.
+- Added non-destructive schema v15 migration for cloud sync fingerprints.
+- Reduced unchanged Firestore writes, added paginated cloud cleanup, and protected fingerprints on account changes or failed requests.
+- Hardened local Firestore rules so protected meta documents are not publicly readable. These rule edits are local and have not been deployed.
+- Added real after-change and in-app validation-error screenshots under `docs/debug/`.
+
+## Verification
+- `node --check assets/www/app.js`
+- `node tools/smoke.js`
+- `node tools/migtest.js` (v3 → v15)
+- `apksigner verify` and `zipalign -c 4` on the v4.0 APK
+
 # Harmony Haven Estate — EstateGuard v3.1-demo (versionCode 22, data schema v14)
 
 > **Current new-UI replacement:** The tracked `HarmonyHaven-v3.1-demo.apk` includes the new
