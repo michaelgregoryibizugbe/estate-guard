@@ -16,6 +16,7 @@ function esc(s) {
     .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 }
 var ICON_PATHS = {
+  apartment: '<path d="M4 21V5l8-3 8 3v16"/><path d="M8 21v-4h8v4"/><path d="M8 8h.01M12 8h.01M16 8h.01M8 12h.01M12 12h.01M16 12h.01"/>',
   alert: '<path d="M12 3 2.5 20h19L12 3Z"/><path d="M12 9v5"/><path d="M12 17.5v.1"/>',
   attach: '<path d="m8 12 6-6a3 3 0 0 1 4 4l-8 8a5 5 0 0 1-7-7l8-8"/>',
   bell: '<path d="M6 16v-5a6 6 0 0 1 12 0v5l1.5 2.5h-15L6 16Z"/><path d="M10 20.5a2 2 0 0 0 4 0"/>',
@@ -233,7 +234,8 @@ var DEFAULT_PREFS = {
   clusterRegion: true,
   ciEscalation: true,
   placeAlerts: true,
-  safetyNotifs: true
+  safetyNotifs: true,
+  theme: 'light'
 };
 
 function ensureCoreArrays(s) {
@@ -505,6 +507,33 @@ function save() {
   }
 }
 function currentUser() { return state.session; }
+
+function applyTheme(mode) {
+  var theme = mode || (state && state.prefs && state.prefs.theme) || 'light';
+  if (theme !== 'dark') theme = 'light';
+  document.documentElement.setAttribute('data-theme', theme);
+  var light = $('themeLightBtn');
+  var dark = $('themeDarkBtn');
+  if (light) {
+    light.classList.toggle('active', theme === 'light');
+    light.setAttribute('aria-checked', theme === 'light' ? 'true' : 'false');
+  }
+  if (dark) {
+    dark.classList.toggle('active', theme === 'dark');
+    dark.setAttribute('aria-checked', theme === 'dark' ? 'true' : 'false');
+  }
+}
+function setTheme(mode) {
+  if (!state) return;
+  if (!state.prefs) state.prefs = {};
+  state.prefs.theme = mode === 'dark' ? 'dark' : 'light';
+  save();
+  applyTheme(state.prefs.theme);
+  toast(state.prefs.theme === 'dark' ? 'Dark mode on' : 'Light mode on');
+}
+$('themeLightBtn').addEventListener('click', function () { setTheme('light'); });
+$('themeDarkBtn').addEventListener('click', function () { setTheme('dark'); });
+
 function findUser(email) {
   email = (email || '').trim().toLowerCase();
   for (var i = 0; i < state.users.length; i++) {
@@ -929,6 +958,18 @@ function refreshDutyChip() {
   }
 }
 
+$('dutyChip').addEventListener('click', function () {
+  var u = currentUser();
+  if (u && u.role === 'guard') toggleDuty(u.email);
+});
+$('dutyChip').addEventListener('keydown', function (e) {
+  if (e.key === 'Enter' || e.key === ' ') {
+    e.preventDefault();
+    var u = currentUser();
+    if (u && u.role === 'guard') toggleDuty(u.email);
+  }
+});
+
 function updateAlertBadge() {
   var u = currentUser();
   var badge = $('bellBadge');
@@ -1113,7 +1154,8 @@ function renderDash() {
 
   if (u.role === 'resident') {
     var banner = el('button', 'banner-alert');
-    banner.appendChild(el('span', null, 'Turn on real-time alerts'));
+    banner.appendChild(iconEl('bell', 'rt-pin'));
+    banner.appendChild(el('span', 'banner-label', 'Turn on real-time alerts'));
     banner.appendChild(el('span', 'chev', '›'));
     banner.addEventListener('click', function () { switchTab('alerts'); });
     c.appendChild(banner);
@@ -1122,9 +1164,19 @@ function renderDash() {
 
     var rep = el('div', 'card design-report-card');
     var repHead = el('div', 'row between design-report-head');
-    repHead.appendChild(el('h3', null, 'Report now'));
+    var repHeading = el('div', 'report-heading');
+    repHeading.appendChild(iconEl('shield', 'report-shield'));
+    var repCopy = el('div', 'report-copy');
+    repCopy.appendChild(el('h3', null, 'Report now'));
+    repCopy.appendChild(el('p', 'muted small', 'See something? Let your estate know.'));
+    repHeading.appendChild(repCopy);
+    repHead.appendChild(repHeading);
     rep.appendChild(repHead);
-    rep.appendChild(el('p', 'muted small', 'See something? Let your estate know.'));
+    var watcher = el('button', 'community-watcher-row');
+    watcher.appendChild(el('span', null, 'Community Watcher · report daily'));
+    watcher.appendChild(el('span', 'chev', '›'));
+    watcher.addEventListener('click', streakModal);
+    rep.appendChild(watcher);
     var streakRow = el('div', 'streak-row');
     streakRow.appendChild(iconEl('flame', 'flame'));
     var smid = el('div', null);
@@ -1137,14 +1189,14 @@ function renderDash() {
     streakRow.addEventListener('click', streakModal);
     repHead.appendChild(streakRow);
     var big = el('button', 'report-big', '');
-    big.appendChild(el('span', null, '＋'));
+    big.appendChild(iconEl('plus', 'report-plus'));
     big.appendChild(document.createTextNode('Start a report'));
     big.addEventListener('click', reportModal);
     rep.appendChild(big);
     var sides = el('div', 'report-side');
     var cap = el('button', 'sidebtn', '');
     cap.appendChild(iconEl('camera', ''));
-    cap.appendChild(document.createTextNode('Capture incident'));
+    cap.appendChild(document.createTextNode('Capture'));
     cap.addEventListener('click', captureIncident);
     sides.appendChild(cap);
     var rev = el('button', 'sidebtn', '');
@@ -1172,7 +1224,7 @@ function renderDash() {
     walkBtn.addEventListener('click', walkWithMeModal);
     acts.appendChild(walkBtn);
     var ciBtn = el('button', 'action-btn', '');
-    ciBtn.appendChild(iconEl('clock', 'ico'));
+    ciBtn.appendChild(iconEl('id', 'ico'));
     ciBtn.appendChild(document.createTextNode('Check in'));
     ciBtn.addEventListener('click', openCheckinHub);
     acts.appendChild(ciBtn);
@@ -1225,7 +1277,7 @@ function renderDash() {
 
     renderRulesCard(c);
 
-    var stat = el('div', 'card');
+    var stat = el('div', 'card estate-status-card');
     stat.appendChild(el('h3', null, 'Estate status'));
     stat.appendChild(el('p', 'muted small', '' + ESTATE.address));
     var g = el('div', 'stat-grid');
@@ -1247,7 +1299,20 @@ function renderDash() {
     g2.appendChild(statBox(done + '/6', 'Route coverage'));
     g2.appendChild(statBox(String(alarms.length), 'Open alerts'));
     card.appendChild(g2);
-    var go = el('button', 'btn primary design-open-patrol', 'Open patrol scanner');
+    var routeTotal = CPS().length || 6;
+    var routeProgress = el('div', 'progress-track home-route-progress');
+    routeProgress.setAttribute('role', 'progressbar');
+    routeProgress.setAttribute('aria-valuenow', String(done));
+    routeProgress.setAttribute('aria-valuemin', '0');
+    routeProgress.setAttribute('aria-valuemax', String(routeTotal));
+    routeProgress.setAttribute('aria-label', 'Route coverage: ' + done + ' of ' + routeTotal + ' checkpoints');
+    var routeFill = el('div', 'progress-fill');
+    routeFill.style.width = Math.min(100, (done / routeTotal) * 100) + '%';
+    routeProgress.appendChild(routeFill);
+    card.appendChild(routeProgress);
+    var go = el('button', 'btn primary design-open-patrol', '');
+    go.appendChild(iconEl('camera', 'patrol-ico'));
+    go.appendChild(document.createTextNode('Open patrol scanner'));
     go.addEventListener('click', function () { switchTab('patrol'); });
     card.appendChild(go);
     c.appendChild(card);
@@ -1693,6 +1758,64 @@ $('histToggle').addEventListener('click', function (e) {
   }
 });
 
+/* Supplied 2D/3D estate map controls; the Leaflet patrol map remains below. */
+var estateMapScale = 1;
+function setEstateMapMode(mode) {
+  var is3d = mode !== '2d';
+  $('estateMap3dLayer').hidden = !is3d;
+  $('estateMap2dLayer').hidden = is3d;
+  $('estateMap3dBtn').classList.toggle('active', is3d);
+  $('estateMap2dBtn').classList.toggle('active', !is3d);
+  $('estateMap3dBtn').setAttribute('aria-selected', is3d ? 'true' : 'false');
+  $('estateMap2dBtn').setAttribute('aria-selected', !is3d ? 'true' : 'false');
+}
+function updateEstateMapScale() {
+  var image3d = $('estateMap3dLayer').querySelector('img');
+  if (image3d) image3d.style.transform = 'scale(' + estateMapScale + ')';
+  $('estateMap2dImage').style.transform = 'scale(' + estateMapScale + ')';
+}
+$('estateMap3dBtn').addEventListener('click', function () { setEstateMapMode('3d'); });
+$('estateMap2dBtn').addEventListener('click', function () { setEstateMapMode('2d'); });
+$('estateMapZoomIn').addEventListener('click', function () {
+  estateMapScale = Math.min(1.5, Math.round((estateMapScale + 0.12) * 100) / 100);
+  updateEstateMapScale();
+});
+$('estateMapZoomOut').addEventListener('click', function () {
+  estateMapScale = Math.max(1, Math.round((estateMapScale - 0.12) * 100) / 100);
+  updateEstateMapScale();
+});
+$('estateMapRecenter').addEventListener('click', function () {
+  estateMapScale = 1;
+  updateEstateMapScale();
+  toast('Estate map recentered');
+});
+$('estateMapBack').addEventListener('click', function () { switchTab('dash'); });
+$('estateMapNavigate').addEventListener('click', function () {
+  getFix(function (fix) {
+    if (!fix) { toast('Location unavailable', true); return; }
+    toast('Navigation ready · ' + fix.lat.toFixed(5) + ', ' + fix.lng.toFixed(5));
+  });
+});
+$('estateMapShare').addEventListener('click', function () { shareLiveModal(); });
+var estateMapPins = document.querySelectorAll('[data-estate-pin]');
+for (var estateMapPinIndex = 0; estateMapPinIndex < estateMapPins.length; estateMapPinIndex++) {
+  (function (pin) {
+    pin.addEventListener('click', function () {
+      var kind = pin.getAttribute('data-estate-pin');
+      if (kind === 'gate') {
+        $('estateMapTitle').textContent = 'Patrol Unit 01 — Orchid Rd';
+        $('estateMapSubtitle').textContent = 'Night shift · ' + todayScansFor(null).length + '/' + (CPS().length || 6) + ' checkpoints scanned';
+      } else if (kind === 'service') {
+        $('estateMapTitle').textContent = 'Access Rd — Maintenance';
+        $('estateMapSubtitle').textContent = 'Closed 00:00–06:00 · Detour via Elder Nwuba St';
+      } else {
+        $('estateMapTitle').textContent = 'Elder Nwuba St — South Gate';
+        $('estateMapSubtitle').textContent = 'Patrol Unit 01 · James Lim active on route';
+      }
+    });
+  })(estateMapPins[estateMapPinIndex]);
+}
+
 function ensureMap() {
   if (leafletMap || !window.L) return;
   leafletMap = L.map('map', { center: [ESTATE.lat, ESTATE.lng], zoom: 17 });
@@ -1893,7 +2016,7 @@ function renderNetwork() {
   if (netOpenGroup) { renderGroupDetail(root); return; }
   var u = currentUser();
 
-  var segCard = el('div', 'card');
+  var segCard = el('div', 'card design-network-hub');
   var seg = el('div', 'seg');
   [['circle', 'Circles'], ['committee', 'Committees'], ['estate', 'Estates']].forEach(function (p) {
     var b = el('button', 'segbtn' + (netKind === p[0] ? ' active' : ''), p[1]);
@@ -1943,19 +2066,24 @@ function renderNetwork() {
   segCard.appendChild(create);
   root.appendChild(segCard);
 
-  var listCard = el('div', 'card');
-  listCard.appendChild(el('h3', null, 'Your ' + (netKind === 'circle' ? 'circles' : netKind === 'committee' ? 'committees' : 'estates')));
   var gs = myGroups(netKind);
+  var listCard = el('div', 'card design-network-list');
+  var listHead = el('div', 'row between');
+  listHead.appendChild(el('h3', null, 'Your ' + (netKind === 'circle' ? 'circles' : netKind === 'committee' ? 'committees' : 'estates')));
+  listHead.appendChild(el('span', 'muted small', gs.length + ' joined'));
+  listCard.appendChild(listHead);
   if (!gs.length) {
     listCard.appendChild(el('div', 'empty', 'Nothing here yet — create one or join with a code.'));
   }
   gs.forEach(function (g) {
     var item = el('div', 'group-item');
-    item.appendChild(iconEl(g.kind === 'circle' ? 'users' : g.kind === 'committee' ? 'shield' : 'globe', 'net-ico'));
+    item.appendChild(iconEl(g.kind === 'circle' ? 'users' : g.kind === 'committee' ? 'shield' : 'apartment', 'net-ico'));
     var m = el('div', 'scan-meta');
     m.appendChild(el('div', 'l1', g.name));
+    var groupSub = g.kind === 'circle' ? 'location sharing on' :
+      g.kind === 'committee' ? (g.desc || 'Committee') : 'Everyone in the estate';
     m.appendChild(el('div', 'l2', g.members.length + ' member' + (g.members.length === 1 ? '' : 's') +
-      ' · ' + (g.kind === 'circle' ? 'location sharing on' : g.desc || '')));
+      ' · ' + groupSub));
     item.appendChild(m);
     item.appendChild(el('span', 'code-chip', g.code));
     item.addEventListener('click', function () { openGroup(g.id); });
@@ -2015,7 +2143,7 @@ function renderGroupDetail(root) {
 
   var head = el('div', 'card');
   var hh = el('div', 'net-head');
-  hh.appendChild(iconEl(g.kind === 'circle' ? 'users' : g.kind === 'committee' ? 'shield' : 'globe', 'net-ico'));
+  hh.appendChild(iconEl(g.kind === 'circle' ? 'users' : g.kind === 'committee' ? 'shield' : 'apartment', 'net-ico'));
   var m = el('div', 'scan-meta');
   m.appendChild(el('div', 'l1', g.name));
   m.appendChild(el('div', 'l2', (g.kind === 'circle' ? 'Circle' : g.kind === 'committee' ? 'Committee' : 'Estate') + ' · ' + g.members.length + ' members'));
@@ -3389,6 +3517,9 @@ function profileSetup() {
       body.appendChild(prefRow('', 'Safety place alerts', 'Place alerts can notify for arrivals, exits, and dwell rules.', 'placeAlerts'));
       body.appendChild(prefRow('', 'Safety notifications', 'Show local alerts for safety events, SOS activation and check-in misses on this device.', 'safetyNotifs'));
     }
+    var done = el('button', 'btn primary setup-done', 'Done');
+    done.addEventListener('click', function () { $('modal').classList.add('hidden'); });
+    body.appendChild(done);
   } else {
     var hero = el('div', 'walk-hero');
     hero.appendChild(iconEl('id', 'walk-ico'));
@@ -3726,8 +3857,11 @@ function gateStatus() {
 function renderGateChip(c) {
   var g = gateStatus();
   var chip = el('button', 'gate-chip design-access-alert ' + (g.open ? 'open' : 'closed'));
-  chip.appendChild(el('span', 'gc-l', g.label));
-  chip.appendChild(el('span', 'gc-s', g.sub));
+  chip.appendChild(iconEl('shield', 'gate-icon'));
+  var copy = el('div', 'gate-copy');
+  copy.appendChild(el('span', 'gc-l', g.label));
+  copy.appendChild(el('span', 'gc-s', g.sub));
+  chip.appendChild(copy);
   chip.addEventListener('click', function () { showSafetyRulesHub('rules'); });
   c.appendChild(chip);
 }
@@ -4468,6 +4602,7 @@ function voteReport(id, dir) {
 }
 var incidentTab = 'types';
 var incidentSearch = '';
+var incidentPick = '';
 
 function incidentSheet() {
   var u = currentUser();
@@ -4510,6 +4645,8 @@ function incidentSheet() {
 
     var listWrap = el('div', 'cat-grid');
     box.appendChild(listWrap);
+    var incidentContinue = el('button', 'btn primary incident-continue', incidentPick ? 'Continue with ' + incidentPick : 'Continue');
+    incidentContinue.addEventListener('click', function () { reportModal(incidentPick || 'Other'); });
     function refreshList() {
       listWrap.innerHTML = '';
       var q = incidentSearch.trim().toLowerCase();
@@ -4523,13 +4660,18 @@ function incidentSheet() {
         chip.appendChild(iconEl(categoryIcon(c), 'cc-ico ' + ic[0]));
         chip.appendChild(el('span', 'cc-lbl', c));
         chip.addEventListener('click', function () {
-          reportModal(c);
+          incidentPick = c;
+          var chipList = listWrap.querySelectorAll('.cat-chip');
+          for (var ci = 0; ci < chipList.length; ci++) chipList[ci].classList.remove('on');
+          chip.classList.add('on');
+          incidentContinue.textContent = 'Continue with ' + c;
         });
         listWrap.appendChild(chip);
       });
       if (!shown) listWrap.appendChild(el('div', 'empty', 'No incident type matches. Pick Other and describe it.'));
     }
     refreshList();
+    box.appendChild(incidentContinue);
   } else {
     box.appendChild(el('h4', 'sheet-h', 'Your saved drafts'));
     if (!state.drafts.length) {
@@ -4559,6 +4701,8 @@ function incidentSheet() {
     }
   }
   showModal('Select incident type', box);
+  $('modalClose').className = 'btn ghost2';
+  $('modalClose').textContent = 'Close';
 }
 
 function pickPhoto(mime, multiple) {
@@ -5745,32 +5889,42 @@ function captureIncident() {
 
 var reportsFilter = 'all';
 var reportsView = 'nearby';
+function renderReportsSearch(root) {
+  var row = el('div', 'search-row reports-search-row');
+  var inp = document.createElement('input');
+  inp.type = 'search';
+  inp.placeholder = 'Search crime, location, #hashtag…';
+  inp.value = searchQ;
+  var results = el('div', 'reports-search-results');
+  inp.addEventListener('input', function () {
+    searchQ = inp.value;
+    results.innerHTML = '';
+    if (searchQ.trim().length >= 2) renderSearchResults(results);
+  });
+  row.appendChild(inp);
+  root.appendChild(row);
+  root.appendChild(results);
+  if (searchQ.trim().length >= 2) renderSearchResults(results);
+}
 function renderReportsTab() {
   var u = currentUser();
   var root = $('reportsRoot');
   root.innerHTML = '';
-  renderHomeSearch(root);
+  renderReportsSearch(root);
 
-  var createCard = el('div', 'card');
-  createCard.appendChild(el('h3', null, 'Report now'));
-  createCard.appendChild(el('p', 'muted small', 'See something? Let your estate know.'));
-  var big = el('button', 'report-big', '');
-  big.appendChild(el('span', null, '\uff0b'));
+  var createCard = el('div', 'card reports-create-card');
+  var createRow = el('div', 'row reports-create-row');
+  var big = el('button', 'btn primary report-big', '');
+  big.appendChild(el('span', null, '+'));
   big.appendChild(document.createTextNode('Start a report'));
   big.addEventListener('click', incidentSheet);
-  createCard.appendChild(big);
-  var sides = el('div', 'report-side');
-  var cap = el('button', 'sidebtn', '');
+  createRow.appendChild(big);
+  var cap = el('button', 'btn ghost2 reports-capture-btn', '');
+  cap.setAttribute('aria-label', 'Capture incident photo');
   cap.appendChild(iconEl('camera', ''));
-  cap.appendChild(document.createTextNode('Capture incident'));
   cap.addEventListener('click', captureIncident);
-  var rev = el('button', 'sidebtn', '');
-  rev.appendChild(iconEl('search', ''));
-  rev.appendChild(document.createTextNode('Review nearby'));
-  rev.addEventListener('click', function () { reportsView = 'map'; renderReportsTab(); });
-  sides.appendChild(cap);
-  sides.appendChild(rev);
-  createCard.appendChild(sides);
+  createRow.appendChild(cap);
+  createCard.appendChild(createRow);
   root.appendChild(createCard);
 
   var seg = el('div', 'seg');
@@ -6545,6 +6699,7 @@ window.addEventListener('unhandledrejection', function (e) {
   reportRuntimeError(reason && reason.message ? reason.message : reason, 'promise', 0);
 });
 loadState();
+applyTheme();
 if (state.session) {
   enterApp();
 } else {

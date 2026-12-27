@@ -3,11 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; media-src 'self' blob: data:; connect-src https:; font-src 'self'; object-src 'none'; frame-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; media-src 'self' blob: data:; connect-src https:; font-src 'self' data:; object-src 'none'; frame-src 'none'">
 <title>Harmony Haven Estate</title>
 <link rel="stylesheet" href="vendor/leaflet.css">
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="design.css">
+<link rel="stylesheet" href="material-you.css">
 </head>
 <body>
 
@@ -98,7 +99,7 @@
       <div class="topbar-sub" id="hdrSub"></div>
     </div>
     <div class="topbar-right">
-      <div class="duty-chip off hidden" id="dutyChip">Off duty</div>
+      <div class="duty-chip off hidden" id="dutyChip" role="button" tabindex="0" title="Toggle duty status">Off duty</div>
       <div class="shift-chip" id="shiftChip">Day</div>
       <button id="bellBtn" class="topicon"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 16v-5a6 6 0 0 1 12 0v5l1.5 2.5H4.5L6 16z"/><path d="M10 20.5a2 2 0 0 0 4 0"/></svg><span id="bellBadge" class="tabbadge hidden"></span></button>
     </div>
@@ -114,7 +115,11 @@
       <p class="muted small">Point the camera at a route QR code. Each snap is geotagged &amp; timestamped automatically.</p>
       <div id="scanBox" class="scan-box">
         <video id="scanVideo" playsinline muted></video>
-        <div id="scanOverlay" class="scan-overlay"><div class="scan-frame"></div></div>
+        <div id="scanOverlay" class="scan-overlay">
+          <div class="scan-frame">
+            <div class="scan-qr-tile" aria-hidden="true"><svg viewBox="0 0 24 24" width="34" height="34" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3zM19 14h2M14 20h2M19 19v2"/></svg></div>
+          </div>
+        </div>
         <div id="scanHint" class="scan-hint">Camera off — tap Start</div>
       </div>
       <div class="row">
@@ -134,6 +139,42 @@
   </main>
 
   <main id="viewHistory" class="view hidden">
+    <section id="estateMap2d3d" class="design-estate-map" aria-label="Estate map 2D and 3D">
+      <div id="estateMap3dLayer" class="estate-map-layer">
+        <img src="images/estate-map-3d.svg" alt="3D isometric map of Harmony Haven and Elder Nwuba Street">
+        <div class="estate-map-shade"></div>
+      </div>
+      <div id="estateMap2dLayer" class="estate-map-layer" hidden>
+        <img id="estateMap2dImage" src="images/estate-map-2d.svg" alt="2D vector map of Harmony Haven showing Elder Nwuba Street">
+      </div>
+      <div class="estate-map-pins" aria-label="Estate map pins">
+        <button type="button" data-estate-pin="elder" class="estate-map-pin pin-elder"><span class="pin-dot"></span>Elder Nwuba St</button>
+        <button type="button" data-estate-pin="gate" class="estate-map-pin pin-gate">Patrol Unit 01</button>
+        <button type="button" data-estate-pin="service" class="estate-map-pin pin-service">Access Rd</button>
+      </div>
+      <div class="estate-map-topbar">
+        <button id="estateMapBack" type="button" class="estate-map-icon" aria-label="Back to Home">←</button>
+        <span class="estate-map-live"><span class="live-dot"></span>Elder Nwuba St · Live</span>
+        <button id="estateMapRecenter" type="button" class="estate-map-icon" aria-label="Recenter map">⌖</button>
+      </div>
+      <div class="estate-map-mode" role="tablist" aria-label="Map dimension">
+        <button id="estateMap3dBtn" type="button" role="tab" aria-selected="true" class="active">3D View</button>
+        <button id="estateMap2dBtn" type="button" role="tab" aria-selected="false">2D Vector</button>
+      </div>
+      <div class="estate-map-zoom">
+        <button id="estateMapZoomIn" type="button" aria-label="Zoom in">+</button>
+        <button id="estateMapZoomOut" type="button" aria-label="Zoom out">−</button>
+      </div>
+      <article class="estate-map-inspector">
+        <div class="estate-map-inspector-meta"><span class="chip">Checkpoint 04</span><span>180 m away</span></div>
+        <h3 id="estateMapTitle">Elder Nwuba St — South Gate</h3>
+        <p id="estateMapSubtitle">Patrol Unit 01 · James Lim active on route</p>
+        <div class="row estate-map-actions">
+          <button id="estateMapNavigate" type="button" class="btn primary">Navigate</button>
+          <button id="estateMapShare" type="button" class="btn ghost">Share live</button>
+        </div>
+      </article>
+    </section>
     <div id="idxBox"></div>
     <div class="card design-map-card">
       <div class="row between">
@@ -185,6 +226,19 @@
   <main id="viewSettings" class="view hidden">
     <div class="card">
       <div id="profileBox"></div>
+    </div>
+    <div class="card design-appearance-card">
+      <div class="row between appearance-head">
+        <div>
+          <h3>Appearance</h3>
+          <p class="muted small">Choose light or dark mode.</p>
+        </div>
+        <span class="appearance-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16V4Z" fill="currentColor" stroke="none"/></svg></span>
+      </div>
+      <div class="theme-switch" role="radiogroup" aria-label="Theme mode">
+        <button id="themeLightBtn" type="button" role="radio" aria-checked="true" class="active">Light mode</button>
+        <button id="themeDarkBtn" type="button" role="radio" aria-checked="false">Dark mode</button>
+      </div>
     </div>
     <div class="card">
       <h3>Cloud sync <span class="chip">demo</span></h3>
