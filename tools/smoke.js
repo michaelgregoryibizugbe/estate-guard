@@ -85,7 +85,15 @@ global.window.addEventListener = function (ev, fn) {
   if (ev === 'error') global.__errHandler = fn;
 };
 try {
-  new Function(src)();
+  const bootExpose = src.replace('})();', 'window.__boot = { state: function () { return state; } };})();');
+  new Function(bootExpose)();
+  const fresh = global.window.__boot.state();
+  if (!fresh.prefs || fresh.prefs.tapMapReport !== true) errs.push('fresh boot prefs missing');
+  ['drafts', 'followTags', 'rtAlerts', 'rules', 'notices', 'errors', 'auditLog'].forEach(function (key) {
+    if (key === 'rtAlerts' || key === 'rules' || key === 'notices') {
+      if (!fresh[key] || typeof fresh[key] !== 'object') errs.push('fresh boot ' + key + ' missing');
+    } else if (!Array.isArray(fresh[key])) errs.push('fresh boot ' + key + ' missing');
+  });
   console.log('BOOT_OK');
 } catch (e) {
   errs.push('boot: ' + e.stack.split('\n').slice(0, 4).join(' | '));
@@ -95,12 +103,13 @@ function tryIt(label, fn) {
   try { fn(); } catch (e) { errs.push(label + ': ' + e.message + ' @ ' + (e.stack.split('\n')[1] || '').trim()); }
 }
 // locate internal fns via a second eval exposing hooks
-const expose = src.replace('})();', 'window.__t = {switchTab, renderDash, renderReportsTab, renderSafetyIndex, showSafetyIndex, renderHistory, renderNetwork, renderSettings, renderAlerts, renderPatrol, renderAdminQr, computeIndexData, bumpStreak, incidentSheet, reportDetail, sevOf, pickPhoto, walkWithMeModal, renderCiContent, computeNextDue, networkOnboard, reportsOnboard, idHubModal, myIdsModal, verifyByCodeModal, profileSetup, rtAlertsModal, prefRow, rulesModal, gateStatus, renderNotices, renderNoticeComposer, renderGateChip, renderRulesCard, groupDisplayId, parseTags, toggleFollowTag, isRootAdmin, hasRole, roleLabel, tagChips, encText, decText, renderAccessCard, tombstone, freshEstate, askConfirm, askText, myDataModal, showDataDisclosure, ensureGuardCode, logAudit, haversineM, scanGuard, state: function () { return state; }, login: function (email) { var u = state.users.filter(function (x) { return x.email === email; })[0]; if (!u) return false; state.session = u; save(); enterApp(); return true; }, logout: function () { state.session = null; save(); }, who: function () { return state.session ? state.session.role : null; }};})();');
+const expose = src.replace('})();', 'window.__t = {switchTab, renderDash, renderReportsTab, renderSafetyIndex, showSafetyIndex, renderHistory, renderNetwork, renderSettings, renderAlerts, renderPatrol, renderAdminQr, computeIndexData, bumpStreak, incidentSheet, reportDetail, sevOf, pickPhoto, walkWithMeModal, renderCiContent, computeNextDue, networkOnboard, reportsOnboard, idHubModal, myIdsModal, verifyByCodeModal, profileSetup, rtAlertsModal, prefRow, rulesModal, gateStatus, renderNotices, renderNoticeComposer, renderGateChip, renderRulesCard, groupDisplayId, parseTags, toggleFollowTag, isRootAdmin, hasRole, roleLabel, tagChips, encText, decText, renderAccessCard, tombstone, freshEstate, askConfirm, askText, myDataModal, showDataDisclosure, ensureGuardCode, logAudit, haversineM, scanGuard, state: function () { return state; }, syncColls: function () { return SYNC_COLLS; }, login: function (email) { var u = state.users.filter(function (x) { return x.email === email; })[0]; if (!u) return false; state.session = u; save(); enterApp(); return true; }, logout: function () { state.session = null; save(); }, who: function () { return state.session ? state.session.role : null; }};})();');
 try {
   new Function(expose)();
   const t = global.window.__t;
   if (t) {
     const st0 = t.state();
+    if (t.syncColls().indexOf('sosContacts') < 0) errs.push('SOS contacts missing from cloud sync collections');
     if (st0.users.length !== 0) throw new Error('fresh boot should have no users, has ' + st0.users.length);
     if (st0.checkpoints.length !== 0 || st0.rules.length !== 0 || st0.notices.length !== 0 || st0.messages.length !== 0) throw new Error('fresh boot should be demo-free');
     if (!st0.groups.some(function (g) { return g.kind === 'estate'; })) throw new Error('estate group missing at boot');
@@ -240,6 +249,16 @@ tryIt('scanGuard rejects', () => {
 tryIt('haversine sane', () => {
   const d = global.window.__t.haversineM(6.4459, 3.5470, 6.4459, 3.5471);
   if (d < 5 || d > 20) throw new Error('haversine ' + d);
+});
+tryIt('fresh estate state', () => {
+  const t4 = global.window.__t;
+  t4.freshEstate();
+  const st = t4.state();
+  if (!st.prefs || st.prefs.tapMapReport !== true) throw new Error('fresh estate prefs missing');
+  ['drafts', 'followTags', 'errors', 'auditLog'].forEach(function (key) {
+    if (!Array.isArray(st[key])) throw new Error('fresh estate ' + key + ' missing');
+  });
+  if (!st.rtAlerts || typeof st.rtAlerts !== 'object') throw new Error('fresh estate rtAlerts missing');
 });
 if (errs.length) { console.log('ERRORS:\n' + errs.join('\n')); process.exit(1); }
 console.log('ALL_RENDER_PATHS_OK');
